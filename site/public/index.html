@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RasenPlay: Movie and TV Tracker for Windows with Trakt Sync</title>
+  <meta name="description" content="RasenPlay is a free, open-source Windows app to browse movies and TV shows, sync your Trakt history, see your stats and play from servers you add yourself. No telemetry.">
+  <link rel="canonical" href="https://rasenplay.app/">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#13161d">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/roboto-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/shots/home-1440.webp" as="image" imagesrcset="/shots/home-960.webp 960w, /shots/home-1440.webp 1440w" imagesizes="(max-width: 1180px) 100vw, 1120px">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="RasenPlay">
+  <meta property="og:title" content="RasenPlay: Movie and TV Tracker for Windows">
+  <meta property="og:description" content="Browse movies and TV shows, sync your Trakt history, see your stats and stay in control of what gets marked as watched. Free and open source.">
+  <meta property="og:url" content="https://rasenplay.app/">
+  <meta property="og:image" content="https://rasenplay.app/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="RasenPlay's Home page with Continue Watching and Start Watching rows">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "RasenPlay",
+    "url": "https://rasenplay.app/",
+    "description": "A free, open-source Windows app to browse movies and TV shows, sync your Trakt history and play from servers you add yourself.",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Windows 10, Windows 11",
+    "processorRequirements": "x64",
+    "softwareVersion": "0.7.0-beta.2",
+    "downloadUrl": "https://github.com/rasenplay/rasenplay/releases/latest/download/RasenPlay-Setup-x64.exe",
+    "screenshot": "https://rasenplay.app/shots/home-1440.webp",
+    "license": "https://github.com/rasenplay/rasenplay/blob/main/LICENSE",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.600 4.600 0 0 0-1.300-3.200 4.200 4.200 0 0 0-.100-3.200s-1.100-.3-3.500 1.300a12.300 12.300 0 0 0-6.200 0C6.500 2.800 5.400 3.100 5.400 3.100a4.200 4.200 0 0 0-.100 3.200A4.600 4.600 0 0 0 4 9.500c0 4.600 2.700 5.700 5.500 6-.600.600-.600 1.200-.500 2V21"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.010M10 10h.010M14 10h.010M18 10h.010M7 14h10"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8.500V20l-4-2v-4.500z"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="logo" href="/" aria-label="RasenPlay home"><img src="/favicon.svg" width="24" height="24" alt="">RasenPlay</a>
+      <nav aria-label="Main">
+        <a href="#tour">Tour</a>
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/rasenplay/rasenplay" aria-label="RasenPlay on GitHub"><svg class="i" aria-hidden="true"><use href="#i-github"/></svg><span class="nav-text">GitHub</span></a>
+      </nav>
+      <a class="btn primary small" href="https://github.com/rasenplay/rasenplay/releases/latest/download/RasenPlay-Setup-x64.exe">Download</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-copy">
+        <h1>A movie and TV tracker for Windows, with Trakt sync</h1>
+        <p class="lede">Browse what's on, keep your Trakt history in step and play from servers you add yourself. Nothing is marked as watched until you say so.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/rasenplay/rasenplay/releases/latest/download/RasenPlay-Setup-x64.exe"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
+          <a class="btn" href="#tour">See the tour</a>
+        </div>
+        <p class="fine">Version 0.7 · Free and open source · Windows 10 or 11, 64-bit · <a href="https://github.com/rasenplay/rasenplay/releases">All releases</a></p>
+      </div>
+      <div class="wrap">
+        <figure class="screen">
+          <img src="/shots/home-1440.webp" srcset="/shots/home-960.webp 960w, /shots/home-1440.webp 1440w" sizes="(max-width: 1180px) 100vw, 1120px"
+              width="1440" height="900" fetchpriority="high" alt="RasenPlay's Home page: the side rail, a Media, Shows and Movies switch, Continue Watching and Start Watching rows, and a 7-day streak card.">
+        </figure>
+      </div>
+    </section>
+
+    <section id="tour" class="section" aria-labelledby="tour-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="tour-title">Tour</h2>
+          <p class="sub">A side rail, rows you can collapse, and a switch for movies, shows or both on every list.</p>
+        </header>
+
+        <article class="feature">
+          <div class="feature-text">
+            <h3>Title pages</h3>
+            <p>Poster, ratings strip, overview and one play button that knows where you are, then seasons, cast, similar titles and lists. Titles also show their vibes: what viewers say about them, from Nanocrowd.</p>
+            <ul class="ticks">
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Mark watched now, on release day or on any date</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Nanocrowd audience scores out of the box, plus IMDb, RT, Metacritic and Letterboxd with MDBList</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Trailers play inside the app</li>
+            </ul>
+          </div>
+          <figure class="window">
+            <img src="/shots/title-1440.webp" srcset="/shots/title-960.webp 960w, /shots/title-1440.webp 1440w" sizes="(max-width: 900px) 100vw, 640px"
+              width="1440" height="900" loading="lazy" decoding="async" alt="RasenPlay title page with poster, ratings strip, overview, action bar, and episodes.">
+          </figure>
+        </article>
+
+        <article class="feature flip">
+          <div class="feature-text">
+            <h3>Player</h3>
+            <p>The player bar sits above the video, never over it. Pick a season, skip to an episode, switch servers or press Next. Pop-ups and in-player ads are blocked.</p>
+            <ul class="ticks">
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Auto races up to 6 servers, picks the sharpest and remembers it for each title</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Loads up to 3 minutes ahead on servers that allow it, so seeking doesn't wait</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Near the end it offers to add the watch to Trakt; nothing is sent until you press it</li>
+            </ul>
+          </div>
+          <figure class="window">
+            <img src="/shots/player-1440.webp" srcset="/shots/player-960.webp 960w, /shots/player-1440.webp 1440w" sizes="(max-width: 900px) 100vw, 640px"
+              width="1440" height="900" loading="lazy" decoding="async" alt="The RasenPlay player with the episode menu open, and buttons for Details, Episodes, the server, Mark Watched, Watchlist and Next.">
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="feature-text">
+            <h3>Stats</h3>
+            <p>RasenPlay keeps a copy of your Trakt history on your PC and works out your totals, top genres, ratings and monthly activity from it. No VIP needed, and it works offline.</p>
+            <ul class="ticks">
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Movies, shows, episodes and time watched</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>A daily streak on Home</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Deleted when you sign out</li>
+            </ul>
+          </div>
+          <figure class="window">
+            <img src="/shots/profile-1440.webp" srcset="/shots/profile-960.webp 960w, /shots/profile-1440.webp 1440w" sizes="(max-width: 900px) 100vw, 640px"
+              width="1440" height="900" loading="lazy" decoding="async" alt="The RasenPlay Profile page with movies, shows, episodes and days watched, top genres, ratings and a 24-month activity chart.">
+          </figure>
+        </article>
+
+        <div class="duo">
+          <figure class="duo-item">
+            <div class="window">
+              <img src="/shots/palette-1440.webp" srcset="/shots/palette-960.webp 960w, /shots/palette-1440.webp 1440w" sizes="(max-width: 900px) 100vw, 548px"
+              width="1440" height="900" loading="lazy" decoding="async" alt="The Ctrl+K palette over Home, listing pages, movies and shows matching a query.">
+            </div>
+            <figcaption><svg class="i" aria-hidden="true"><use href="#i-keyboard"/></svg><span><b>Ctrl+K.</b> Search titles and pages from the keyboard.</span></figcaption>
+          </figure>
+          <figure class="duo-item">
+            <div class="window">
+              <img src="/shots/filters-1440.webp" srcset="/shots/filters-960.webp 960w, /shots/filters-1440.webp 1440w" sizes="(max-width: 900px) 100vw, 548px"
+              width="1440" height="900" loading="lazy" decoding="async" alt="The Sort and filter drawer with local rating sorts, genre, availability, decade, runtime, certification, region and status filters.">
+            </div>
+            <figcaption><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg><span><b>Sort &amp; Filters.</b> Sort locally by rating and filter by genre, decade, runtime and more on every chart.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section alt" aria-labelledby="features-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="features-title">Features</h2>
+        </header>
+        <dl class="facts">
+          <div><dt>Browse what's on</dt><dd>Trending, popular, anticipated, box office and the weekly charts, plus a calendar of what's coming out.</dd></div>
+          <div><dt>Browse by vibe</dt><dd>Nanocrowd's genres with the words viewers use for them, and each title's vibes as a word cloud.</dd></div>
+          <div><dt>Ratings &amp; local ranking</dt><dd>Nanocrowd ratings on every card, optional MDBList scores, and vote-weighted sorting right on your PC.</dd></div>
+          <div><dt>Sync with Trakt</dt><dd>Up next, continue watching, watchlist, lists, history and recommendations, kept in step in the background.</dd></div>
+          <div><dt>Marked only when you say</dt><dd>No check-ins and no scrobbling. Near the end of a video RasenPlay asks; your history changes only when you press it.</dd></div>
+          <div><dt>Bring your own servers</dt><dd>RasenPlay ships with none. Add the servers you have the right to use with custom colour tags; Auto picks the sharpest.</dd></div>
+          <div><dt>Fast and offline-ready</dt><dd>Pages come from a local cache first, so they open instantly and still work when the network doesn't.</dd></div>
+          <div><dt>Private &amp; open source</dt><dd>No accounts, analytics or telemetry of its own. MIT licensed, with the code and releases on GitHub.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="how" class="section" aria-labelledby="how-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="how-title">Get started</h2>
+        </header>
+        <ol class="steps">
+          <li><h3>Install</h3><p>Download the installer and run it. It adds Microsoft's WebView2 runtime if your PC needs it.</p></li>
+          <li><h3>Connect Trakt</h3><p>Sign in with a short code to bring in your library. It's optional, so you can browse without an account.</p></li>
+          <li><h3>Add a server</h3><p>RasenPlay includes none. Add yours in Settings with its link and how its addresses are built.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="faq" class="section alt" aria-labelledby="faq-title">
+      <div class="wrap narrow">
+        <header class="section-head">
+          <h2 id="faq-title">FAQ</h2>
+        </header>
+        <details><summary>Does RasenPlay include movies or TV shows?</summary><p>No. RasenPlay doesn't host or supply video and includes no video servers. It shows information from TMDB, Trakt and Nanocrowd and can open servers you add yourself. You're responsible for making sure you have the right to use them.</p></details>
+        <details><summary>Is it free?</summary><p>Yes. RasenPlay is free and open source under the MIT License.</p></details>
+        <details><summary>Do I need a Trakt account?</summary><p>No, you can browse without one. You need a free Trakt account for your library, recommendations, stats and watch tracking. Trakt VIP isn't needed.</p></details>
+        <details><summary>Why does Windows show a warning when I install it?</summary><p>The installer isn't code-signed yet, so SmartScreen may warn you. To continue, choose More info, then Run anyway. Each release lists a SHA-256 checksum you can verify first.</p></details>
+        <details><summary>Does it work on Mac or Linux?</summary><p>Not at the moment. RasenPlay runs on 64-bit Windows 10 and 11.</p></details>
+        <details><summary>Are the screenshots real?</summary><p>Yes. They're rendered directly from RasenPlay's live interface with sample library data. RasenPlay itself ships with no video servers.</p></details>
+      </div>
+    </section>
+
+    <section class="section closing">
+      <div class="wrap closing-inner">
+        <div>
+          <h2>Download RasenPlay</h2>
+          <p>Version 0.7 for Windows 10 and 11. Free, open source, about a minute to install.</p>
+        </div>
+        <a class="btn primary" href="https://github.com/rasenplay/rasenplay/releases/latest/download/RasenPlay-Setup-x64.exe"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <nav aria-label="Footer">
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://github.com/rasenplay/rasenplay/blob/main/LICENSE">MIT License</a>
+        <a href="https://github.com/rasenplay/rasenplay/issues">Report an issue</a>
+      </nav>
+      <p>RasenPlay uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. RasenPlay uses Trakt but is not endorsed or certified by Trakt.</p>
+    </div>
+  </footer>
+</body>
+</html>
