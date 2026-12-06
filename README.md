@@ -1,12 +1,12 @@
 # RasenPlay
 
-[![CI](https://github.com/rasenplay/rasenplay/actions/workflows/ci.yml/badge.svg)](https://github.com/rasenplay/rasenplay/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/rasenplay/rasenplay)](https://github.com/rasenplay/rasenplay/releases/latest)
+[![CI](https://github.com/MdRasen/RasenPlay/actions/workflows/ci.yml/badge.svg)](https://github.com/MdRasen/RasenPlay/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/MdRasen/RasenPlay)](https://github.com/MdRasen/RasenPlay/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 RasenPlay is a lightweight Windows app for browsing movies and TV shows and keeping your [Trakt](https://trakt.tv) history up to date. It can also play video in a built-in player from servers you add yourself.
 
-**[Download for Windows](https://github.com/rasenplay/rasenplay/releases/latest/download/RasenPlay-Setup-x64.exe)** · [Website](https://rasenplay.app) · [All releases](https://github.com/rasenplay/rasenplay/releases)
+**[Download for Windows](https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe)** · [Website](https://rasenplay.app) · [All releases](https://github.com/MdRasen/RasenPlay/releases)
 
 > **RasenPlay doesn't host, store or serve any content.** It includes no video servers. It only shows information from TMDB, Trakt and Nanocrowd, and opens servers you add yourself. See the [Terms of Use](TERMS.md).
 
@@ -49,7 +49,7 @@ The player shows a trailer because RasenPlay ships with no video servers.
 
 ## Install
 
-1. Download [`RasenPlay-Setup-x64.exe`](https://github.com/rasenplay/rasenplay/releases/latest/download/RasenPlay-Setup-x64.exe). Each release also lists its SHA-256 checksum.
+1. Download [`RasenPlay-Setup-x64.exe`](https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe). Each release also lists its SHA-256 checksum.
 2. Run the installer.
 
 RasenPlay needs 64-bit Windows 10 or 11. The installer adds Microsoft's WebView2 runtime if it's missing.
