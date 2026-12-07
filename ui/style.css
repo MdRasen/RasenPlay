@@ -811,7 +811,7 @@ a.title-rating.main:hover { border-color: var(--accent-hover); }
   .server-row { flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
-  .topbar { position: sticky; top: 0; left: auto; right: auto; display: flex; flex-wrap: wrap; align-items: center; height: auto; min-height: 52px; padding: 8px var(--gutter); gap: 8px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px); }
+  .topbar { position: sticky; top: env(safe-area-inset-top); left: auto; right: auto; margin-left: calc(var(--rail) + env(safe-area-inset-left)); margin-right: env(safe-area-inset-right); display: flex; flex-wrap: wrap; align-items: center; height: auto; min-height: 52px; padding: 8px var(--gutter); gap: 8px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px); }
   .topbar::before { display: none; }
   .topbar-left { flex: 1 1 auto; min-width: 0; }
   .topbar-title b { font-size: 16px; }

@@ -21,6 +21,7 @@ fi
 
 cd "${TAURI_DIR}"
 cargo tauri android init --ci
+cargo tauri icon icons/icon.png
 cp android-overlay/MainActivity.kt gen/android/app/src/main/java/app/rasenplay/desktop/MainActivity.kt
 
 node -e '
