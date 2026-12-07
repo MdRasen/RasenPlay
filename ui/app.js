@@ -517,4 +517,15 @@ window.addEventListener('hashchange', () => {
 document.addEventListener('contextmenu', ev => { if (!ev.target.closest('input, textarea') && !String(getSelection())) ev.preventDefault(); });
 setInterval(() => syncInBackground().catch(console.warn), 15 * 60e3);
 // The MDBList status comes from memory and the credential store, so it costs no request.
-Promise.all([refreshUser().catch(toast), refreshMdb()]).finally(() => { route(); syncInBackground().catch(console.warn); });
+Promise.all([refreshUser().catch(toast), refreshMdb()]).finally(() => {
+  route();
+  syncInBackground().catch(console.warn);
+  checkAppUpdate(false).then(u => {
+    if (!u?.available) return;
+    try {
+      if (sessionStorage.getItem('update-notified') === u.latest) return;
+      sessionStorage.setItem('update-notified', u.latest);
+    } catch {}
+    toast(`Update ${u.latest} is available — open Settings to download`);
+  });
+});

@@ -118,27 +118,96 @@ async function releasesPage(into) {
   });
 }
 
+function homeRowDefs(signedIn) {
+  return signedIn
+    ? [continueRow(), startRow(), calendarRow(), recommendedRow('#/discover/recommended'), historyRow(), recentRow()]
+    : [recentRow(), chart('Trending', 'trending', watchers, '#/discover/trending'), chart('Popular', 'popular', null, '#/discover/popular'), chart('Most anticipated', 'anticipated', anticipated, '#/discover/anticipated')];
+}
+
+function openHomeCustomizeDrawer(signedIn = !!user) {
+  const scope = signedIn ? 'auth' : 'guest';
+  const defaults = homeRowDefs(signedIn).map(r => ({ id: r.id, title: r.title }));
+  let items = homeRowPrefs(getHomeRowsPref(scope), defaults);
+  const d = drawer({ title: 'Customize Home', width: 420, body: '<div id="home-custom-list"></div>' });
+  const box = d.querySelector('#home-custom-list');
+  const save = () => {
+    setHomeRowsPref(scope, items.map(({ id, hidden }) => ({ id, hidden })));
+    if (location.hash === '#/' || !location.hash) route({ soft: true });
+  };
+  const draw = () => {
+    box.innerHTML = `<p class="muted filter-hint">Show, hide, or reorder sections on Home.</p>
+      <div class="home-rows-list">${items.map((it, i) => `<div class="home-row-item" data-index="${i}">
+        <label class="check"><input type="checkbox"${it.hidden ? '' : ' checked'} data-toggle="${i}"><span>${esc(it.title)}</span></label>
+        <div class="home-row-move">
+          <button type="button" class="icon-btn ghost" data-move="-1" aria-label="Move ${esc(it.title)} up"${i === 0 ? ' disabled' : ''}>${icon('chevron')}</button>
+          <button type="button" class="icon-btn ghost down" data-move="1" aria-label="Move ${esc(it.title)} down"${i === items.length - 1 ? ' disabled' : ''}>${icon('chevron')}</button>
+        </div>
+      </div>`).join('')}</div>
+      <div class="card-actions"><button type="button" class="btn" data-home-reset>Reset to default</button></div>`;
+  };
+  box.onchange = ev => {
+    const i = ev.target.dataset?.toggle;
+    if (i === undefined) return;
+    items[+i].hidden = !ev.target.checked;
+    save();
+  };
+  box.onclick = ev => {
+    if (ev.target.closest('[data-home-reset]')) {
+      items = homeRowPrefs(null, defaults);
+      setHomeRowsPref(scope, []);
+      draw();
+      if (location.hash === '#/' || !location.hash) route({ soft: true });
+      return;
+    }
+    const move = ev.target.closest('[data-move]');
+    if (!move) return;
+    const row = move.closest('[data-index]');
+    const i = +row.dataset.index;
+    const j = i + +move.dataset.move;
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    save();
+    draw();
+  };
+  draw();
+}
+
 Object.assign(pages, {
   async home() {
+    const scope = user ? 'auth' : 'guest';
+    const defs = homeRowDefs(!!user);
+    const prefs = homeRowPrefs(getHomeRowsPref(scope), defs.map(r => ({ id: r.id, title: r.title })));
+    const byId = new Map(defs.map(r => [r.id, r]));
+    const visibleRows = prefs.filter(p => !p.hidden).map(p => byId.get(p.id)).filter(Boolean);
+    const footer = '<div class="home-customize"><button type="button" class="btn ghost" id="home-customize-btn">Customize Home</button></div>';
     if (!user) {
       app.innerHTML = `<div class="page"><h1 class="sr-only">Home</h1><section class="callout"><h2>Welcome to RasenPlay</h2>
         <p>Sign in with Trakt to see your up next, watchlist, lists and recommendations, and track what you watch.</p>
         <a class="btn primary" href="#/settings">Sign in with Trakt</a></section></div>`;
-      return renderRows([
-        recentRow(),
-        chart('Trending', 'trending', watchers, '#/discover/trending'),
-        chart('Popular', 'popular', null, '#/discover/popular'),
-        chart('Most anticipated', 'anticipated', anticipated, '#/discover/anticipated'),
-      ], app.firstElementChild);
+      const into = app.firstElementChild;
+      if (visibleRows.length) await renderRows(visibleRows, into);
+      else into.insertAdjacentHTML('beforeend', '<div class="row-empty"><p class="muted">All Home rows are hidden.</p><button type="button" class="btn" id="home-customize-btn">Customize Home</button></div>');
+      if (visibleRows.length) into.insertAdjacentHTML('beforeend', footer);
+      into.querySelector('#home-customize-btn')?.addEventListener('click', () => openHomeCustomizeDrawer(false));
+      return;
     }
     const token = routeToken;
     const stats = await invoke('stats', { kind: null }).catch(() => null);
     if (token !== routeToken) return;
     app.innerHTML = '<div class="page"><h1 class="sr-only">Home</h1></div>';
-    const rows = renderRows([continueRow(), startRow(), calendarRow(), recommendedRow('#/discover/recommended'), historyRow(), recentRow()], app.firstElementChild);
-    // The rows' sections exist by now, even though their contents are still loading.
-    app.querySelector('[data-row="calendar"]').insertAdjacentHTML('beforebegin', streakCallout(stats?.days ?? []));
+    const into = app.firstElementChild;
+    const rows = visibleRows.length ? renderRows(visibleRows, into) : Promise.resolve();
+    const streak = streakCallout(stats?.days ?? []);
+    if (streak) {
+      const cal = into.querySelector('[data-row="calendar"]');
+      if (cal) cal.insertAdjacentHTML('beforebegin', streak);
+      else into.querySelector('h1').insertAdjacentHTML('afterend', streak);
+    }
+    if (!visibleRows.length) into.insertAdjacentHTML('beforeend', '<div class="row-empty"><p class="muted">All Home rows are hidden.</p><button type="button" class="btn" id="home-customize-btn">Customize Home</button></div>');
     await rows;
+    if (token !== routeToken) return;
+    if (visibleRows.length) into.insertAdjacentHTML('beforeend', footer);
+    into.querySelector('#home-customize-btn')?.addEventListener('click', () => openHomeCustomizeDrawer(true));
   },
 
   async discover(sub, term) {
@@ -146,6 +215,7 @@ Object.assign(pages, {
     app.innerHTML = `<div class="page"><h1 class="sr-only">${esc(discoverTitle(sub))}</h1></div>`;
     const into = app.firstElementChild;
     if (sub === 'releases') return releasesPage(into);
+    if (sub === 'categories') return categoriesPage(into, term);
     if (sub === 'vibes') return vibesPage(into, term);
     if (Object.hasOwn(DISCOVER_GRIDS, sub ?? '')) return discoverGrid(sub, into);
     await renderRows([
@@ -256,6 +326,39 @@ const VIBES_GENRES = [
   'mystery', 'quest', 'relationships', 'romance', 'romantic-comedy', 'sci-fi', 'sports', 'spy', 'superhero', 'thriller', 'war', 'western',
 ];
 
+// #/discover/categories/<slug>: regional cinema, anime, and genres backed by TMDB /discover.
+async function categoriesPage(into, term) {
+  const cat = CATEGORIES.find(c => c.slug === term) ?? CATEGORIES[0];
+  into.innerHTML = `<div class="vibes-hero"><p class="muted">Browse by region, industry, anime, or genre.</p>
+    <div class="vibes-pills categories-pills">${CATEGORIES.map(c => `<a class="vibe-pill${c.slug === cat.slug ? ' on' : ''}" href="#/discover/categories/${c.slug}">${esc(c.label)}</a>`).join('')}</div></div>
+    <div class="row-head"><div class="row-heading"><h2 id="category-heading">${esc(cat.label)}</h2><small class="muted">${esc(cat.about)}</small></div></div>`;
+  const heading = into.querySelector('#category-heading');
+  const mode = getMode();
+  const fetchSide = async (type, page) => {
+    const res = await tmdb(`/discover/${type}`, categoryQuery(cat.slug, type, page));
+    return {
+      total: Number(res?.total_results) || 0,
+      items: (res?.results ?? []).map(x => normTmdb(x, type)).filter(Boolean),
+    };
+  };
+  await renderGrid(into, {
+    pageSize: 20,
+    empty: 'No titles found for this category.',
+    load: async page => {
+      if (mode === 'movie' || mode === 'show') {
+        const res = await fetchSide(mode === 'movie' ? 'movie' : 'tv', page);
+        if (page === 1 && heading?.isConnected && res.total > 0) heading.innerHTML = `${esc(cat.label)} <span class="muted">(${num(res.total)})</span>`;
+        return res.items;
+      }
+      const [movies, shows] = await Promise.all([fetchSide('movie', page), fetchSide('tv', page)]);
+      const total = movies.total + shows.total;
+      if (page === 1 && heading?.isConnected && total > 0) heading.innerHTML = `${esc(cat.label)} <span class="muted">(${num(total)})</span>`;
+      return interleave(movies.items, shows.items);
+    },
+    card: it => posterCard(it, { titled: true }),
+  });
+}
+
 // #/discover/vibes/<genre>: Nanocrowd's films for a genre, in its order, with the mood words viewers use for it.
 async function vibesPage(into, term) {
   const genre = VIBES_GENRES.includes(term) ? term : VIBES_GENRES[0]; // the bare page opens on the first genre
@@ -306,7 +409,7 @@ const tmdbMatch = async (type, title, year) => {
   return (tv ? showCard : movieCard)(pick);
 };
 
-const DISCOVER_TITLES = { trending: 'Trending', releases: 'Releases', anticipated: 'Anticipated', popular: 'Popular', recommended: 'Recommended', vibes: 'Vibes' };
+const DISCOVER_TITLES = { trending: 'Trending', releases: 'Releases', anticipated: 'Anticipated', popular: 'Popular', recommended: 'Recommended', categories: 'Categories', vibes: 'Vibes' };
 const discoverTitle = sub => DISCOVER_TITLES[sub] ?? { media: 'Discover', show: 'Shows', movie: 'Movies' }[getMode()];
 
 // `filters` names the set of filters a page uses. `trakt: false` leaves out Trakt's, for endpoints that don't take
@@ -314,6 +417,6 @@ const discoverTitle = sub => DISCOVER_TITLES[sub] ?? { media: 'Discover', show: 
 pages.home.bar = { title: 'Home', mode: 'bar', filters: 'global' };
 pages.discover.bar = sub => sub === 'vibes'
   ? { title: 'Vibes', filters: 'vibes', trakt: false } // movies only, so no switch; Trakt's filters don't apply to Nanocrowd's lists
-  : { title: discoverTitle(sub), mode: 'bar', filters: sub ? 'local' : 'global', trakt: sub !== 'recommended' }; // Trakt ignores filters on recommendations
+  : { title: discoverTitle(sub), mode: 'bar', filters: sub ? 'local' : 'global', trakt: sub !== 'recommended' && sub !== 'categories' }; // Trakt filters don't apply to recommendations or TMDB discover categories
 // People and Lists have no ratings. Every search shares one set until the app closes.
 pages.search.bar = () => ({ title: 'Search', mode: 'search', ...(['person', 'list'].includes(getSearchMode()) ? {} : { filters: 'search', trakt: false }) });

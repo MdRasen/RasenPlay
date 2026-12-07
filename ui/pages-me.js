@@ -245,6 +245,11 @@ Object.assign(pages, {
       <section class="card" id="servers"></section>
       <section class="card" id="ratings"></section>
       <section class="card">
+        <div class="card-head"><h2>Browsing</h2><p class="muted">Personalize your Home page and title details.</p></div>
+        ${field('Home sections', 'Show, hide, or reorder rows on your Home page.', '<button type="button" id="customize-home" class="btn">Customize Home</button>')}
+        ${field('Where to watch', 'Show regional streaming, free, and rental availability on title pages.', `<label class="check"><input type="checkbox" id="show-providers"${getShowProviders() ? ' checked' : ''}><span>Enabled</span></label>`)}
+      </section>
+      <section class="card">
         <div class="card-head"><h2>Playback</h2><p class="muted">Nothing is marked watched on Trakt until you press Mark watched.</p></div>
         ${field('Preferred quality', 'Starts playback at this quality when supported.',
           `<select id="quality" aria-label="Preferred quality">${QUALITIES.map(q => `<option value="${q}" ${q === getQuality() ? 'selected' : ''}>${q === 'auto' ? 'Auto' : q}</option>`).join('')}</select>`)}
@@ -256,6 +261,10 @@ Object.assign(pages, {
         ${field('Cache', '<span id="cache-info">Checking…</span>', '<button id="clear-cache" class="btn">Clear cache</button>')}
         ${field('Recently played', 'Local watch list and progress, never sent anywhere.', '<button id="clear-recent" class="btn">Clear list</button>')}
         ${user ? field('Trakt history and ratings', '<span id="history-info">Checking…</span> Local copy for offline stats; signing out deletes it.', '') : ''}
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Updates</h2><p class="muted">Check GitHub Releases for newer Windows installers.</p></div>
+        ${field('App version', '<span id="update-status">Checking…</span>', '<div class="row-actions" id="update-actions"><button type="button" id="check-update" class="btn">Check for updates</button></div>')}
       </section>
       <section class="card about">
         <div class="card-head"><h2>About</h2></div>
@@ -280,6 +289,26 @@ Object.assign(pages, {
     }, console.warn);
     busy($('clear-cache'), async () => { await invoke('cache_clear'); await showCache(); toast('Cache cleared'); });
     busy($('clear-recent'), async () => { await invoke('history_clear'); toast('Recently played cleared'); });
+    $('customize-home').onclick = () => openHomeCustomizeDrawer(!!user);
+    $('show-providers').onchange = ev => { setShowProviders(ev.target.checked); toast('Title page setting saved'); };
+    const paintUpdate = u => {
+      const status = $('update-status');
+      const actions = $('update-actions');
+      if (!status || !actions) return;
+      if (!u) { status.textContent = 'Check for newer versions on GitHub.'; return; }
+      status.textContent = u.available ? `Version ${u.latest} is available (installed: v${u.current}).` : u.latest ? `Up to date (v${u.current}).` : `Installed: v${u.current}.`;
+      const dl = actions.querySelector('#download-update');
+      if (u.available && u.download_url) {
+        if (!dl) actions.insertAdjacentHTML('afterbegin', `<a id="download-update" class="btn primary" href="${esc(u.download_url)}" target="_blank">Download ${esc(u.latest)}</a>`);
+      } else dl?.remove();
+    };
+    paintUpdate(updateState);
+    if (!updateState) checkAppUpdate(false).then(paintUpdate);
+    busy($('check-update'), async () => {
+      const u = await checkAppUpdate(true);
+      paintUpdate(u);
+      toast(u?.available ? `Update ${u.latest} available` : 'You are on the latest version');
+    });
     $('quality').onchange = ev => { setQuality(ev.target.value); toast('Preferred quality saved'); };
     renderServers($('servers'));
     renderRatingSettings($('ratings'));

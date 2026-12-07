@@ -63,13 +63,22 @@ jobs:
         working-directory: src-tauri
 
       # A fixed name lets the website link to releases/latest/download/ across versions.
-      - name: Collect the installer
-        shell: bash
+      - name: Collect the installer and portable archive
+        shell: pwsh
         run: |
-          mkdir dist
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe dist/RasenPlay-Setup-x64.exe
-          (cd dist && sha256sum RasenPlay-Setup-x64.exe > RasenPlay-Setup-x64.exe.sha256)
-          cat dist/RasenPlay-Setup-x64.exe.sha256
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe dist/RasenPlay-Setup-x64.exe
+          $portable = New-Item -ItemType Directory -Force portable-stage
+          Copy-Item src-tauri/target/release/rasenplay.exe $portable/RasenPlay.exe
+          if (Test-Path src-tauri/target/release/WebView2Loader.dll) { Copy-Item src-tauri/target/release/WebView2Loader.dll $portable/ }
+          if (Test-Path src-tauri/extensions) { Copy-Item -Recurse src-tauri/extensions $portable/extensions }
+          Compress-Archive -Path "$portable/*" -DestinationPath dist/RasenPlay-Portable-x64.zip -Force
+          Remove-Item -Recurse -Force $portable
+          Get-ChildItem dist/* | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Encoding ascii -NoNewline "$($_.FullName).sha256"
+          }
+          Get-Content dist/*.sha256
 
       - uses: actions/upload-artifact@v7
         with:

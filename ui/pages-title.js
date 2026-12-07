@@ -139,7 +139,7 @@ async function showTitle(type, id, season = null) {
   const tt = traktType(type);
   const none = e => { console.warn('Trakt lookup failed', e); return null; };
   const [d, t] = await Promise.all([
-    tmdb(`/${type}/${id}`, { append_to_response: 'external_ids,videos,credits' }),
+    tmdb(`/${type}/${id}`, { append_to_response: 'external_ids,videos,credits,watch/providers' }),
     traktGet(`/search/tmdb/${id}?type=${tt}`).then(r => {
       const found = r[0]?.[tt];
       return found ? traktGet(`/${tt}s/${found.ids.trakt}?extended=full`) : null;
@@ -173,6 +173,14 @@ async function showTitle(type, id, season = null) {
   const line = [yearOf(d), length, type === 'tv' && (t?.aired_episodes ?? d.number_of_episodes) && `${t?.aired_episodes ?? d.number_of_episodes} episodes`, t?.certification, statusText(t?.genres?.[0] ?? d.genres?.[0]?.name), airing && !/^released$/i.test(airing) && statusText(airing)].filter(Boolean);
   const canPlay = playHref(type, id);
   const tagline = t?.tagline ?? d.tagline;
+  const region = REGION();
+  const providerResults = d['watch/providers']?.results ?? {};
+  const providerRegion = providerResults[region] ? region : 'US';
+  const providers = getShowProviders() ? watchProvidersSummary(providerResults[providerRegion]) : null;
+  const providersHtml = providers ? `<section class="watch-providers" aria-label="Where to watch">
+    <div class="watch-providers-head"><b>Where to watch (${esc(providerRegion)})</b>${providers.link ? `<a href="${esc(providers.link)}" target="_blank" class="muted">JustWatch</a>` : ''}</div>
+    <div class="watch-providers-groups">${providers.groups.map(g => `<div class="provider-group"><span class="muted">${esc(g.label)}</span>
+      <div class="provider-list">${g.items.slice(0, 6).map(p => `<span class="provider-chip">${p.logo ? `<img src="${IMG}w45${esc(p.logo)}" alt="" width="20" height="20" loading="lazy" decoding="async">` : ''}<span>${esc(p.name)}</span></span>`).join('')}</div></div>`).join('')}</div></section>` : '';
 
   app.innerHTML = `<section class="summary">
     <div class="summary-inner">
@@ -191,9 +199,11 @@ async function showTitle(type, id, season = null) {
           ${user ? `<button type="button" class="action-btn track-btn${watched ? ' on' : ''}" id="track" title="Mark as watched" aria-label="Mark as watched">${icon('check')}</button>
             <button type="button" class="action-btn${listed ? ' on' : ''}" id="watchlist" title="${listed ? 'On your watchlist' : 'Add to watchlist'}" aria-label="${listed ? 'Remove from watchlist' : 'Add to watchlist'}" aria-pressed="${!!listed}">${icon('bookmark')}</button>` : ''}
           ${trailerLink ? `<a class="action-btn" ${trailerLink} title="Trailer" aria-label="Watch the trailer">${icon('video')}</a>` : ''}
+          <button type="button" class="action-btn" id="refresh-title" title="Refresh metadata" aria-label="Refresh metadata">${icon('sync')}</button>
           ${user ? `<button type="button" class="action-btn" id="favorite" title="Favorite" aria-label="Favorite" aria-pressed="false">${icon('heart')}</button>
             <button type="button" class="action-btn" id="more-actions" title="More" aria-label="More actions">${icon('more')}</button>` : ''}
         </div>
+        ${providersHtml}
       </div>
       <aside class="title-side" id="vibes" hidden></aside>
     </div></section>
@@ -201,6 +211,11 @@ async function showTitle(type, id, season = null) {
 
   const $ = s => document.getElementById(s);
   $('open-details').onclick = () => detailsDrawer({ d, t, tt, links });
+  busy($('refresh-title'), async () => {
+    await invoke('tmdb_forget', { kind: type, id });
+    toast('Refreshing metadata…');
+    await route({ soft: true });
+  });
   const body = { [`${tt}s`]: [ids(id)] };
   if (user) {
     busy($('track'), () => trackDrawer({ type, id, name, next, watched }));
@@ -262,7 +277,16 @@ async function showTitle(type, id, season = null) {
     // Each card names its source, so it's clear what Nanocrowd added.
     return mergeSimilar([{ from: 'Nanocrowd', items: nanocrowd }, { from: 'Trakt', items: trakt }], { type, id }).map(it => posterCard(it, { label: it.from })).join('');
   });
+  const collection = type === 'movie' && d.belongs_to_collection?.id ? {
+    id: 'collection', title: d.belongs_to_collection.name, bright: true,
+    load: async () => {
+      const col = await tmdb(`/collection/${+d.belongs_to_collection.id}`);
+      const parts = [...(col?.parts ?? [])].sort((a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'));
+      return parts.map(p => normTmdb(p, 'movie')).filter(Boolean).map(it => posterCard(it, { titled: true })).join('');
+    },
+  } : null;
   const rows = renderRows([
+    collection,
     cast.length && { id: 'cast', title: 'Cast', load: async () => cast.map(personCard).join('') },
     similar && { id: 'similar', title: 'More like this', bright: true, load: similar },
     t && { id: 'lists', title: 'Lists', kind: 'list', load: async () => (await traktGet(`${base}/lists/personal/popular?limit=10`)).map(publicListCard).join('') },
@@ -300,11 +324,14 @@ async function seasonRail({ d, id, t, into, season, next }) {
     const eps = progress?.seasons?.find(x => x.number === n)?.episodes ?? [];
     const isWatched = e => eps.some(x => x.number === e && x.completed);
     const track = document.getElementById('episodes');
+    const fallbackArt = d.backdrop_path || d.poster_path;
     track.innerHTML = (data.episodes ?? []).map(e => {
       const epTitle = e.name || `Episode ${e.episode_number}`;
+      const imgPath = e.still_path || fallbackArt;
+      const isFallback = !e.still_path && !!fallbackArt;
       return `<div class="media-card landscape-card episode-card${isWatched(e.episode_number) ? ' is-watched' : ''}">
       <button type="button" class="episode-open" data-episode="${e.episode_number}" aria-label="Episode ${e.episode_number}: ${esc(epTitle)}">
-        <div class="art${e.still_path ? ' has-art' : ''}"${e.still_path ? ` style="background-image:url('${IMG}w500${esc(e.still_path)}')"` : ''}><span class="cover-title">${esc(epTitle)}</span>${isWatched(e.episode_number) ? '<i class="status-tag">Watched</i>' : ''}</div>
+        <div class="art${imgPath ? ' has-art' : ''}${isFallback ? ' is-fallback' : ''}"${imgPath ? ` style="background-image:url('${IMG}w500${esc(imgPath)}')"` : ''}><span class="cover-title">${esc(epTitle)}</span>${isWatched(e.episode_number) ? '<i class="status-tag">Watched</i>' : ''}</div>
         <b>${e.episode_number}. ${esc(epTitle)}</b><small class="muted">${esc(shortDate(e.air_date) || 'TBA')}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</small></button></div>`;
     }).join('');
     track.onclick = ev => {
@@ -312,7 +339,7 @@ async function seasonRail({ d, id, t, into, season, next }) {
       if (!open) return;
       const e = (data.episodes ?? []).find(x => x.episode_number === +open.dataset.episode);
       if (!e) return;
-      episodeDrawer({ id, season: n, e, watched: isWatched(e.episode_number), name: d.name ?? d.title, onChange: () => route({ soft: true }) });
+      episodeDrawer({ id, season: n, e, watched: isWatched(e.episode_number), name: d.name ?? d.title, fallbackArt, onChange: () => route({ soft: true }) });
     };
     // Opens on the next episode to watch.
     const target = next && next[0] === n ? track.querySelector(`[data-episode="${next[1]}"]`)?.closest('.media-card') : null;
@@ -331,11 +358,12 @@ async function seasonRail({ d, id, t, into, season, next }) {
   await load(current).catch(toast);
 }
 
-function episodeDrawer({ id, season, e, watched, name, onChange }) {
+function episodeDrawer({ id, season, e, watched, name, fallbackArt, onChange }) {
   const epTitle = e.name || `Episode ${e.episode_number}`;
+  const imgPath = e.still_path || fallbackArt;
   const d = drawer({
     title: epTitle,
-    body: `${e.still_path ? `<img class="episode-still" src="${IMG}w780${esc(e.still_path)}" alt="" decoding="async">` : ''}
+    body: `${imgPath ? `<img class="episode-still${!e.still_path ? ' is-fallback' : ''}" src="${IMG}w780${esc(imgPath)}" alt="" decoding="async">` : ''}
       <p class="muted">${esc(name)} · S${season}E${e.episode_number}${e.air_date ? ` · ${esc(shortDate(e.air_date))}` : ''}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</p>
       <div class="episode-actions"><a class="btn primary" href="#/play/tv/${id}/${season}/${e.episode_number}" data-close>${icon('play')}Play</a>
         ${user ? `<button type="button" class="btn${watched ? ' on' : ''}" id="episode-watch">${icon('check')}${watched ? 'Watched' : 'Mark watched'}</button>` : ''}</div>
@@ -357,7 +385,7 @@ async function showPerson(id) {
   if (!Number.isInteger(id) || id <= 0) throw new Error('Invalid person ID.');
   const token = routeToken;
   const none = () => null;
-  const [photo, found] = await Promise.all([tmdb(`/person/${id}`).catch(none), traktGet(`/search/tmdb/${id}?type=person`).catch(none)]);
+  const [photo, found] = await Promise.all([tmdb(`/person/${id}`, { append_to_response: 'movie_credits,tv_credits' }).catch(none), traktGet(`/search/tmdb/${id}?type=person`).catch(none)]);
   if (token !== routeToken) return;
   const slug = found?.[0]?.person?.ids?.trakt;
   const p = slug ? await traktGet(`/people/${slug}?extended=full`).catch(none) : null;
@@ -370,11 +398,24 @@ async function showPerson(id) {
   const facts = [born && `Born ${shortDate(born)}, ${born.slice(0, 4)}`, died && `Died ${shortDate(died)}, ${died.slice(0, 4)}`, p?.birthplace ?? photo?.place_of_birth].filter(Boolean);
   app.innerHTML = `<section class="summary"><div class="summary-inner">
       <div class="hero-poster">${photo?.profile_path ? `<img class="summary-poster" src="${IMG}w500${esc(photo.profile_path)}" alt="" decoding="async">` : `<div class="summary-poster no-poster">${icon('user')}</div>`}</div>
-      <div class="summary-info"><h1>${esc(name)}</h1><p class="meta-line muted">${esc(facts.join(' • '))}</p><p class="overview">${esc(p?.biography ?? photo?.biography ?? '')}</p></div>
+      <div class="summary-info"><h1>${esc(name)}</h1><p class="meta-line muted"><span>${esc(facts.join(' • '))}</span> <button type="button" class="link-btn" id="refresh-person">Refresh</button></p><p class="overview">${esc(p?.biography ?? photo?.biography ?? '')}</p></div>
     </div></section><div class="page title-rows" id="person-rows"></div>`;
+  busy(document.getElementById('refresh-person'), async () => {
+    await invoke('tmdb_forget', { kind: 'person', id });
+    toast('Refreshing metadata…');
+    await route({ soft: true });
+  });
   const credits = (kind, type) => ({
     id: `person-${kind}`, title: kind === 'movies' ? 'Movies' : 'Shows', bright: true,
-    load: async () => (slug ? posters(newestCredits((await traktGet(`/people/${slug}/${kind}?extended=full`)).cast), type, x => x.character || '') : ''),
+    load: async () => {
+      if (slug) {
+        const traktRes = await traktGet(`/people/${slug}/${kind}?extended=full`).catch(() => null);
+        const html = posters(newestCredits(traktRes?.cast), type, x => x.character || '');
+        if (html) return html;
+      }
+      const list = photo?.[kind === 'movies' ? 'movie_credits' : 'tv_credits']?.cast;
+      return newestTmdbCredits(list, type).map(x => posterCard(x.item, { label: x.label })).join('');
+    },
   });
   await renderRows([getMode() !== 'show' && credits('movies', 'movie'), getMode() !== 'movie' && credits('shows', 'show')], app.querySelector('#person-rows'));
 }

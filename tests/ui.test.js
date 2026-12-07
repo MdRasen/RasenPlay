@@ -1,7 +1,7 @@
 // Run: node --test tests/ui.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { rankScore, rankValue, RATING_SOURCES, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb } = require('../ui/lib.js');
+const { rankScore, rankValue, RATING_SOURCES, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, watchProvidersSummary, CATEGORIES, categoryQuery, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb } = require('../ui/lib.js');
 
 test('norm', () => {
   const ids = { trakt: 1, tmdb: 272 };
@@ -536,4 +536,46 @@ test('safeDecode handles valid and malformed URI sequences without throwing', ()
   assert.equal(safeDecode('hello%20world'), 'hello world');
   assert.equal(safeDecode('%E0%A4%A'), '%E0%A4%A');
   assert.equal(safeDecode(undefined), '');
+});
+
+test('newestTmdbCredits sorts newest first and deduplicates repeated titles', () => {
+  const out = newestTmdbCredits([
+    { id: 1, title: 'Old', release_date: '2010-01-01', character: 'A' },
+    { id: 2, title: 'New', release_date: '2024-05-01', character: 'B' },
+    { id: 2, title: 'New', release_date: '2024-05-01', character: 'C' },
+    { id: 3, title: 'Undated', character: 'D' },
+  ], 'movie');
+  assert.deepEqual(out.map(x => [x.item.id, x.label]), [[2, 'B'], [1, 'A'], [3, 'D']]);
+});
+
+test('homeRowPrefs preserves saved order, visibility, and appends new defaults', () => {
+  const defaults = [{ id: 'continue', title: 'Continue' }, { id: 'start', title: 'Start' }, { id: 'recent', title: 'Recent' }];
+  const prefs = homeRowPrefs([{ id: 'recent', hidden: true }, { id: 'stale', hidden: false }], defaults);
+  assert.deepEqual(prefs, [
+    { id: 'recent', title: 'Recent', hidden: true },
+    { id: 'continue', title: 'Continue', hidden: false },
+    { id: 'start', title: 'Start', hidden: false },
+  ]);
+});
+
+test('watchProvidersSummary groups providers and deduplicates rent/buy', () => {
+  assert.equal(watchProvidersSummary(null), null);
+  const res = watchProvidersSummary({
+    link: 'https://www.themoviedb.org/movie/27205/watch',
+    flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }],
+    rent: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/a.jpg' }],
+    buy: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/a.jpg' }, { provider_id: 3, provider_name: 'Google Play', logo_path: '/g.jpg' }],
+  });
+  assert.equal(res.groups.length, 2);
+  assert.deepEqual(res.groups[0], { label: 'Stream', items: [{ id: 8, name: 'Netflix', logo: '/n.jpg' }] });
+  assert.equal(res.groups[1].items.length, 2);
+});
+
+test('CATEGORIES and categoryQuery build valid TMDB discover queries', () => {
+  assert.ok(CATEGORIES.length >= 10);
+  assert.equal(categoryQuery('bollywood', 'movie', 2).with_original_language, 'hi');
+  assert.equal(categoryQuery('bollywood', 'movie', 2).page, '2');
+  assert.equal(categoryQuery('action', 'movie').with_genres, '28');
+  assert.equal(categoryQuery('action', 'tv').with_genres, '10759');
+  assert.equal(categoryQuery('unknown', 'movie').sort_by, 'popularity.desc');
 });

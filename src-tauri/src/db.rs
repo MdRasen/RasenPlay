@@ -217,6 +217,10 @@ impl Db {
         let _ = self.conn().execute("DELETE FROM cache WHERE key = ?1", [key]);
     }
 
+    pub fn forget_prefix(&self, prefix: &str) {
+        let _ = self.conn().execute("DELETE FROM cache WHERE substr(key, 1, length(?1)) = ?1", [prefix]);
+    }
+
     /// Returns a fresh cached response, or fetches and stores one. An expired copy is used when the fetch fails,
     /// which keeps the app working offline, except on 401 because the user has to sign in again.
     pub async fn through(
@@ -510,6 +514,19 @@ mod tests {
         ));
         assert!(x.is_err());
         assert_eq!(y.unwrap(), json!(2));
+    }
+
+    #[test]
+    fn forget_prefix_removes_matching_keys_only() {
+        let db = db();
+        db.put("tmdb /tv/42 {}", &json!({ "id": 42 }), 3600);
+        db.put("tmdb /tv/42/season/1 {}", &json!({ "season_number": 1 }), 3600);
+        db.put("tmdb /tv/420 {}", &json!({ "id": 420 }), 3600);
+        db.forget_prefix("tmdb /tv/42 ");
+        db.forget_prefix("tmdb /tv/42/");
+        assert!(db.peek("tmdb /tv/42 {}").is_none());
+        assert!(db.peek("tmdb /tv/42/season/1 {}").is_none());
+        assert!(db.peek("tmdb /tv/420 {}").is_some());
     }
 
     #[test]

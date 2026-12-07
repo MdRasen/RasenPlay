@@ -499,7 +499,10 @@ dialog[open]::backdrop { opacity: 1; }
 .season-tools { display: flex; align-items: center; gap: 8px; }
 .episode-open { display: block; width: 100%; height: auto; padding: 0; border: 0; border-radius: var(--radius); background: none; text-align: left; font-weight: 400; white-space: normal; }
 .episode-open:hover { background: none; }
-.episode-card .art { position: relative; aspect-ratio: 1.786; border-radius: var(--radius); background: var(--surface-2) center/cover; }
+.episode-card .art { position: relative; aspect-ratio: 1.786; border-radius: var(--radius); background: var(--surface-2) center/cover; overflow: hidden; }
+.episode-card .art.is-fallback::before { content: ""; position: absolute; inset: 0; background: #000a; }
+.episode-card .art.is-fallback .cover-title { display: grid; z-index: 1; color: var(--text); text-shadow: 0 1px 8px #000; }
+.episode-still.is-fallback { opacity: .7; }
 .episode-card b { display: block; margin-top: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .episode-card small { font-size: 12px; }
 a.person { display: block; text-decoration: none; }
@@ -574,7 +577,7 @@ a.episode-option:hover { background: var(--surface-2); }
 .account-row p { margin: 0; }
 .account-row .who { display: flex; flex-direction: column; min-width: 0; }
 .account-row .who b { font-size: 16px; }
-.row-actions { margin-left: auto; display: flex; gap: 8px; }
+.row-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .field { display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--line); }
 .field > div { flex: 1; }
 .field b { font-weight: 600; }
@@ -703,6 +706,7 @@ textarea { width: 100%; min-height: 110px; font: 13px/1.6 Consolas, monospace; r
 .vibes-genre { text-transform: capitalize; }
 .vibes-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .vibe-pill { text-decoration: none; padding: 6px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; text-transform: capitalize; transition: all .15s; }
+.categories-pills .vibe-pill { text-transform: none; }
 .vibe-pill:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-2); }
 .vibe-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 
@@ -802,3 +806,25 @@ a.title-rating.main:hover { border-color: var(--accent-hover); }
   .stat-columns { gap: 2px; }
   .stat-bar { grid-template-columns: minmax(0, 80px) 1fr auto; }
 }
+
+/* Where to watch (TMDB providers) */
+.watch-providers { width: 100%; max-width: 60ch; margin-top: 18px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.watch-providers-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; }
+.watch-providers-head a { font-size: 12px; text-decoration: none; }
+.watch-providers-head a:hover { color: var(--text); text-decoration: underline; }
+.watch-providers-groups { display: flex; flex-direction: column; gap: 8px; }
+.provider-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
+.provider-group > span { min-width: 68px; font-weight: 600; }
+.provider-list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.provider-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 500; overflow-wrap: break-word; }
+.provider-chip img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex: none; }
+
+/* Home row customization */
+.home-customize { display: flex; justify-content: center; margin-top: 24px; }
+.home-rows-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.home-row-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.home-row-item .check { flex: 1; min-width: 0; }
+.home-row-move { display: flex; align-items: center; gap: 2px; flex: none; }
+.home-row-move .icon-btn { width: 30px; height: 30px; }
+.home-row-move [data-move="-1"] .i { transform: rotate(180deg); }
+.home-row-move .icon-btn:disabled { opacity: .3; }

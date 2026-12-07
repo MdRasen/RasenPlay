@@ -261,6 +261,21 @@ function newestCredits(credits) {
   });
 }
 
+// Same for TMDB person credits when Trakt isn't available.
+function newestTmdbCredits(credits, type) {
+  const seen = new Set();
+  const dateOf = x => (type === 'tv' ? x.first_air_date : x.release_date) ?? '';
+  return [...(credits ?? [])]
+    .sort((a, b) => dateOf(b).localeCompare(dateOf(a)))
+    .filter(x => {
+      const it = normTmdb(x, type);
+      if (!it || seen.has(it.id)) return false;
+      seen.add(it.id);
+      return true;
+    })
+    .map(x => ({ item: normTmdb(x, type), label: x.character || '' }));
+}
+
 const runtimeText = min => !min ? '' : [Math.floor(min / 60) && `${Math.floor(min / 60)}h`, min % 60 && `${min % 60}m`].filter(Boolean).join(' ');
 
 // A card shows one status at most, in Trakt's order of importance.
@@ -547,4 +562,73 @@ function mergeSimilar(lists, self) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
+// Merges saved Home row order and visibility with the current mode's defaults.
+function homeRowPrefs(saved, defaults) {
+  const byId = new Map((defaults ?? []).map(d => [d.id, d]));
+  const out = [];
+  const seen = new Set();
+  for (const s of Array.isArray(saved) ? saved : []) {
+    const d = s && typeof s.id === 'string' ? byId.get(s.id) : null;
+    if (!d || seen.has(d.id)) continue;
+    seen.add(d.id);
+    out.push({ id: d.id, title: d.title, hidden: !!s.hidden });
+  }
+  for (const d of defaults ?? []) {
+    if (!seen.has(d.id)) out.push({ id: d.id, title: d.title, hidden: false });
+  }
+  return out;
+}
+
+// Groups TMDB watch/providers for one region into Stream, Free, and Rent / Buy.
+function watchProvidersSummary(regionData) {
+  if (!regionData || typeof regionData !== 'object') return null;
+  const dedupe = list => {
+    const seen = new Set();
+    return (list ?? []).filter(p => {
+      const key = p?.provider_id ?? p?.provider_name;
+      if (!p?.provider_name || !key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).map(p => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path ?? null }));
+  };
+  const groups = [
+    { label: 'Stream', items: dedupe(regionData.flatrate) },
+    { label: 'Free', items: dedupe([...(regionData.free ?? []), ...(regionData.ads ?? [])]) },
+    { label: 'Rent / Buy', items: dedupe([...(regionData.rent ?? []), ...(regionData.buy ?? [])]) },
+  ].filter(g => g.items.length);
+  if (!groups.length) return null;
+  return { link: typeof regionData.link === 'string' && regionData.link.startsWith('https://') ? regionData.link : null, groups };
+}
+
+// Discover Categories: regional cinema, anime, and popular genres backed by TMDB /discover.
+const CATEGORIES = [
+  { slug: 'all', label: 'All', about: 'Popular movies and shows across all regions.' },
+  { slug: 'hollywood', label: 'Hollywood', about: 'English-language titles from the US.', base: { with_origin_country: 'US', with_original_language: 'en' } },
+  { slug: 'bollywood', label: 'Bollywood', about: 'Hindi cinema and series from India.', base: { with_origin_country: 'IN', with_original_language: 'hi' } },
+  { slug: 'south-indian', label: 'South Indian', about: 'Tamil, Telugu, Malayalam, and Kannada titles.', base: { with_origin_country: 'IN', with_original_language: 'ta|te|ml|kn' } },
+  { slug: 'bangla', label: 'Bangla Cinema', about: 'Bengali movies and series.', base: { with_original_language: 'bn' } },
+  { slug: 'anime', label: 'Anime', about: 'Japanese animation.', base: { with_genres: '16', with_original_language: 'ja' } },
+  { slug: 'korean', label: 'Korean', about: 'Korean movies and K-dramas.', base: { with_original_language: 'ko' } },
+  { slug: 'world', label: 'World Cinema', about: 'International non-English titles.', base: { with_original_language: 'fr|es|de|it|pt|tr|ru|zh|ja|ko|hi|bn' } },
+  { slug: 'top-rated', label: 'Top Rated', about: 'Highest-rated titles with strong vote counts.', base: { sort_by: 'vote_average.desc', 'vote_count.gte': '200' } },
+  { slug: 'action', label: 'Action', about: 'Action and adventure.', movie: { with_genres: '28' }, tv: { with_genres: '10759' } },
+  { slug: 'comedy', label: 'Comedy', about: 'Comedies.', base: { with_genres: '35' } },
+  { slug: 'crime', label: 'Crime', about: 'Crime and detective stories.', base: { with_genres: '80' } },
+  { slug: 'drama', label: 'Drama', about: 'Drama.', base: { with_genres: '18' } },
+  { slug: 'mystery', label: 'Horror & Mystery', about: 'Horror movies and mystery series.', movie: { with_genres: '27' }, tv: { with_genres: '9648' } },
+  { slug: 'sci-fi', label: 'Sci-Fi & Fantasy', about: 'Science fiction and fantasy.', movie: { with_genres: '878|14' }, tv: { with_genres: '10765' } },
+  { slug: 'documentary', label: 'Documentary', about: 'Documentaries and docuseries.', base: { with_genres: '99' } },
+];
+
+function categoryQuery(slug, type, page = 1) {
+  const cat = CATEGORIES.find(c => c.slug === slug) ?? CATEGORIES[0];
+  return {
+    sort_by: 'popularity.desc',
+    include_adult: 'false',
+    page: String(page),
+    ...(cat.base ?? {}),
+    ...(type === 'tv' ? cat.tv : cat.movie),
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, watchProvidersSummary, CATEGORIES, categoryQuery, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };

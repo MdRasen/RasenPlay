@@ -15,7 +15,7 @@ You do not need to re-add these secrets on future updates unless a key changes.
 ## Normal updates vs. releases
 
 - **Pushing to `main`** runs [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (`Rustfmt`, `UI tests`, `Clippy and tests`) using placeholder keys. It does **not** publish a release.
-- **Pushing a `v*` tag** triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which bakes the real repository secrets into the binary, builds `RasenPlay-Setup-x64.exe`, generates `RasenPlay-Setup-x64.exe.sha256`, and creates the GitHub Release with auto-generated notes.
+- **Pushing a `v*` tag** triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which bakes the real repository secrets into the binary, builds `RasenPlay-Setup-x64.exe` and `RasenPlay-Portable-x64.zip`, generates their `.sha256` checksums, and creates the GitHub Release with auto-generated notes.
 
 ## Publish a new version
 
@@ -42,7 +42,7 @@ You do not need to re-add these secrets on future updates unless a key changes.
    git push origin v0.2.0
    ```
 
-4. **Verify the release:** Watch **Actions → Release**. Once finished, check **Releases** to confirm `RasenPlay-Setup-x64.exe` and `RasenPlay-Setup-x64.exe.sha256` are attached.
+4. **Verify the release:** Watch **Actions → Release**. Once finished, check **Releases** to confirm `RasenPlay-Setup-x64.exe`, `RasenPlay-Portable-x64.zip`, and their `.sha256` files are attached.
 
 ## Fixing a failed or mistagged release
 

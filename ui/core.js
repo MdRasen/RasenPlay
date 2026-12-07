@@ -133,10 +133,22 @@ const getVibesUnwatched = () => { try { return localStorage.getItem('vibes-show'
 const setVibesUnwatched = on => { try { localStorage.setItem('vibes-show', on ? 'unwatched' : 'all'); } catch {} };
 const setAutoServer = on => { try { localStorage.setItem('server-auto', on ? 'on' : 'off'); } catch {} };
 const setSources = list => localStorage.setItem('sources', JSON.stringify(list));
-function getQuality() {
+const getQuality = () => {
   try { return qualityOf(localStorage.getItem('quality')); } catch { return '1080p'; }
-}
+};
 const setQuality = q => { try { localStorage.setItem('quality', qualityOf(q)); } catch {} };
+const getShowProviders = () => { try { return localStorage.getItem('show-providers') !== 'off'; } catch { return true; } };
+const setShowProviders = on => { try { localStorage.setItem('show-providers', on ? 'on' : 'off'); } catch {} };
+const homeRowsKey = scope => `home-rows-${scope}`;
+function getHomeRowsPref(scope) {
+  try { return JSON.parse(localStorage.getItem(homeRowsKey(scope))); } catch { return null; }
+}
+const setHomeRowsPref = (scope, list) => { try { localStorage.setItem(homeRowsKey(scope), JSON.stringify(list)); } catch {} };
+let updateState = null;
+async function checkAppUpdate(force = false) {
+  updateState = await invoke('check_update', { force }).catch(e => force ? Promise.reject(e) : null);
+  return updateState;
+}
 const closeMenus = except => document.querySelectorAll('.server-picker, .episode-picker').forEach(p => {
   if (p === except) return;
   p.querySelector('.server-menu, .episode-menu').hidden = true;

@@ -279,7 +279,13 @@ const EXTERNAL_HOSTS: &[&str] = &[
     "youtube.com",
     "myanimelist.net",
     "mdblist.com",
+    "github.com",
+    "justwatch.com",
 ];
+
+const RELEASES_API: &str = "https://api.github.com/repos/MdRasen/RasenPlay/releases/latest";
+const RELEASES_PAGE: &str = "https://github.com/MdRasen/RasenPlay/releases";
+const UPDATE_USER_AGENT: &str = concat!("RasenPlay/", env!("CARGO_PKG_VERSION"));
 
 fn is_external_allowed(url: &Url) -> bool {
     url.scheme() == "https" && url.host_str().is_some_and(|h| EXTERNAL_HOSTS.iter().any(|d| h == *d || h.ends_with(&format!(".{d}"))))
@@ -392,6 +398,96 @@ async fn art(s: tauri::State<'_, trakt::State>, kind: String, id: u64) -> Result
     s.db.through(&format!("art {kind} {id}"), 30 * 86_400, false, fetch).await
 }
 
+/// Drops cached TMDB details, seasons, and artwork for a title or person so the next load pulls fresh metadata.
+#[tauri::command]
+fn tmdb_forget(s: tauri::State<'_, trakt::State>, kind: String, id: u64) -> Result<(), String> {
+    if !["movie", "tv", "person"].contains(&kind.as_str()) {
+        return Err("bad kind".into());
+    }
+    s.db.forget_prefix(&format!("tmdb /{kind}/{id} "));
+    s.db.forget_prefix(&format!("tmdb /{kind}/{id}/"));
+    s.db.forget(&format!("art {kind} {id}"));
+    Ok(())
+}
+
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64, bool)> {
+    let trimmed = raw.trim().strip_prefix('v').unwrap_or(raw.trim());
+    let (core, pre) = match trimmed.split_once('-') {
+        Some((c, p)) => (c, !p.is_empty()),
+        None => (trimmed, false),
+    };
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch, pre))
+}
+
+fn is_newer_version(latest: &str, current: &str) -> bool {
+    let (Some((la, lb, lc, l_pre)), Some((ca, cb, cc, c_pre))) = (parse_semver(latest), parse_semver(current)) else {
+        return false;
+    };
+    (la, lb, lc, !l_pre) > (ca, cb, cc, !c_pre)
+}
+
+fn build_update_info(release: &Value, current: &str) -> Value {
+    let tag = release["tag_name"].as_str().unwrap_or("").trim();
+    let html_url = release["html_url"].as_str().filter(|u| u.starts_with("https://")).unwrap_or(RELEASES_PAGE);
+    let download_url = release["assets"]
+        .as_array()
+        .and_then(|assets| {
+            assets.iter().find_map(|a| {
+                let name = a["name"].as_str()?;
+                let url = a["browser_download_url"].as_str()?;
+                (name.ends_with(".exe") && url.starts_with("https://")).then_some(url)
+            })
+        })
+        .unwrap_or(html_url);
+    let available = !tag.is_empty() && is_newer_version(tag, current);
+    json!({
+        "current": current,
+        "latest": (!tag.is_empty()).then_some(tag),
+        "available": available,
+        "url": html_url,
+        "download_url": download_url,
+        "published_at": release["published_at"].as_str(),
+    })
+}
+
+/// Checks GitHub Releases for a newer installer. Cached for 24 hours unless `force` is true.
+#[tauri::command]
+async fn check_update(s: tauri::State<'_, trakt::State>, force: Option<bool>) -> Result<Value, String> {
+    const CACHE_KEY: &str = "app update";
+    if force.unwrap_or(false) {
+        s.db.forget(CACHE_KEY);
+    }
+    let current = env!("CARGO_PKG_VERSION");
+    let fetch = async {
+        let resp = s
+            .http
+            .get(RELEASES_API)
+            .header("User-Agent", UPDATE_USER_AGENT)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(|e| format!("Could not check for updates: {e}"))?;
+        let status = resp.status();
+        trakt::log_request("github", "GET", status.as_u16(), "/repos/MdRasen/RasenPlay/releases/latest");
+        if status.as_u16() == 404 {
+            return Ok(json!({}));
+        }
+        if !status.is_success() {
+            return Err(format!("GitHub returned status {}", status.as_u16()));
+        }
+        resp.json::<Value>().await.map_err(|e| format!("Invalid update response: {e}"))
+    };
+    let release = s.db.through(CACHE_KEY, 86_400, false, fetch).await?;
+    Ok(build_update_info(&release, current))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -445,6 +541,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             tmdb,
+            tmdb_forget,
+            check_update,
             art,
             trakt::trakt,
             trakt::device_start,
@@ -493,10 +591,33 @@ mod tests {
         assert!(ok("https://www.imdb.com/title/tt0372784/"));
         assert!(ok("https://letterboxd.com/tmdb/272/"));
         assert!(ok("https://auth.trakt.tv/activate"));
+        assert!(ok("https://github.com/MdRasen/RasenPlay/releases"));
+        assert!(ok("https://www.justwatch.com/us/movie/inception"));
         assert!(!ok("http://www.imdb.com/")); // https only
         assert!(!ok("https://evilimdb.com/")); // suffix must be a real subdomain
         assert!(!ok("https://imdb.com.evil.io/"));
         assert!(!ok("https://ads.example.com/pop"));
+    }
+
+    #[test]
+    fn semver_comparison_detects_newer_releases() {
+        assert!(is_newer_version("v0.2.0", "0.1.0"));
+        assert!(is_newer_version("0.2.0", "0.2.0-beta.1"));
+        assert!(!is_newer_version("v0.1.0", "0.1.0"));
+        assert!(!is_newer_version("v0.1.0-beta.1", "0.1.0"));
+        assert!(!is_newer_version("bad-tag", "0.1.0"));
+        let info = build_update_info(
+            &json!({
+                "tag_name": "v0.2.0",
+                "html_url": "https://github.com/MdRasen/RasenPlay/releases/tag/v0.2.0",
+                "published_at": "2026-12-08T00:00:00Z",
+                "assets": [{ "name": "RasenPlay-Setup-x64.exe", "browser_download_url": "https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe" }]
+            }),
+            "0.1.0",
+        );
+        assert_eq!(info["available"], json!(true));
+        assert_eq!(info["latest"], json!("v0.2.0"));
+        assert_eq!(info["download_url"], json!("https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe"));
     }
 
     #[test]

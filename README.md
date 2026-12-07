@@ -30,9 +30,11 @@ The player shows a trailer because RasenPlay ships with no video servers.
 
 ## Features
 
-- **Browse:** trending, releases, anticipated, popular and more charts, switching between Media, Shows and Movies, with filters for genre, decade, runtime, rating and more.
+- **Browse:** trending, releases, anticipated, popular and more charts, plus **Discover → Categories** (Hollywood, Bollywood, South Indian, Bangla Cinema, Anime, Korean, World Cinema, Top Rated, and genres), switching between Media, Shows and Movies, with filters for genre, decade, runtime, rating and more.
 - **Find anything:** press **Ctrl+K** to jump to a page or title, or search movies, shows, people and lists.
-- **See the details:** seasons and episodes, cast and person pages, public lists, and one More like this row that mixes Nanocrowd's similar titles with Trakt's Related.
+- **See the details:** seasons and episodes, movie collections/franchises, cast and person pages (with TMDB fallback when signed out or Trakt is unavailable), regional Where to Watch (powered by JustWatch, toggleable in Settings), and one More like this row that mixes Nanocrowd's similar titles with Trakt's Related.
+- **Refresh anytime:** refresh metadata on any title or person page without clearing your whole cache.
+- **Customize Home:** show, hide, or reorder sections on your Home page from Home or Settings.
 - **See the ratings:** Nanocrowd's audience rating on every card with no setup. Add your own free [MDBList](https://mdblist.com/preferences/#api) key in Settings for IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and TMDB too, plus the RasenPlay score, the average of them all. Settings shows how many MDBList requests are left today.
 - **Sort and filter by rating:** order any page or row of titles, Home included, by any of those ratings, or keep only the ones within a range, such as IMDb 7.5 and up. The sort menu sits in the top bar on every page, the ranked titles are numbered, and a rating from few votes counts for less, as on IMDb's Top 250. It all happens on your PC, over the first 300 titles of a page.
 - **Browse by vibe:** Nanocrowd's genres with the mood words viewers use for them, plus each movie's and show's vibe tags and titles that feel like it.
@@ -49,8 +51,8 @@ The player shows a trailer because RasenPlay ships with no video servers.
 
 ## Install
 
-1. Download [`RasenPlay-Setup-x64.exe`](https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe). Each release also lists its SHA-256 checksum.
-2. Run the installer.
+1. Download [`RasenPlay-Setup-x64.exe`](https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe) (or the portable `RasenPlay-Portable-x64.zip`). Each release also lists SHA-256 checksums.
+2. Run the installer (or extract the portable zip). You can also check for updates anytime from **Settings → Updates**.
 
 RasenPlay needs 64-bit Windows 10 or 11. The installer adds Microsoft's WebView2 runtime if it's missing.
 
