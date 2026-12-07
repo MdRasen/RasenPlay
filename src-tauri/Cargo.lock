@@ -3079,7 +3079,7 @@ dependencies = [
 
 [[package]]
 name = "rasenplay"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "futures-util",
  "keyring-core",
