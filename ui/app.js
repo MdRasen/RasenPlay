@@ -8,6 +8,7 @@ Object.assign(pages, {
     if (type === 'tv' && (!Number.isInteger(s) || s < 0 || !Number.isInteger(e) || e < 1)) throw new Error('Invalid episode.');
     const token = routeToken;
     if (!sources.length) {
+      closePlayerHost();
       const d = await tmdb(`/${type}/${id}`).catch(() => null);
       if (token !== routeToken) return;
       const name = d?.title ?? d?.name;
@@ -22,18 +23,62 @@ Object.assign(pages, {
           <p class="muted">Only add servers you have the right to use.</p></div></section></div>`;
       return;
     }
+    const playerKey = type === 'tv' ? `${type}/${id}/${s}/${e}` : `${type}/${id}`;
+    const playerHash = `#/play/${playerKey}`;
+    if (activePlayer?.key === playerKey && playerHost.querySelector('.player-page')) {
+      miniPlayer = false;
+      document.body.classList.remove('mini-player');
+      document.body.classList.add('playing');
+      app.innerHTML = '';
+      syncWindowButtons();
+      return;
+    }
+    const stayMini = miniPlayer;
+    activePlayer?.stop?.();
+    activePlayer = null;
+    nowPlaying = null;
     const auto = sources.length > 1 && getAutoServer();
     const remembered = auto ? rememberedServer(type, id, sources) : null;
     const server = remembered ?? getServer(sources.length);
     const tt = traktType(type);
+    const today = isoDate();
     const d = await tmdb(`/${type}/${id}`);
-    const next = type === 'tv' ? episodeAfter(d, s, e) : null;
-    const episode = type === 'tv' ? (await tmdb(`/tv/${id}/season/${s}`).catch(() => null))?.episodes?.find(x => x.episode_number === e) : null;
+    const seasonData = type === 'tv' ? await tmdb(`/tv/${id}/season/${s}`).catch(() => null) : null;
     if (token !== routeToken) return;
+    const seasonEpisodes = type === 'tv' ? await withEpisodeAirTimes(id, s, seasonData?.episodes ?? []) : [];
+    if (token !== routeToken) return;
+    const nowMs = Date.now();
+    const episode = seasonEpisodes.find(x => x.episode_number === e) ?? null;
+    const movieDate = type === 'movie' ? d.release_date?.slice(0, 10) : null;
+    const unreleased = type === 'tv' ? (episode && !isEpisodeReleased(episode, today, nowMs)) : (movieDate && movieDate > today);
+    if (unreleased) {
+      const airTime = episode?.first_aired && Number.isFinite(Date.parse(episode.first_aired))
+        ? new Date(episode.first_aired).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+        : null;
+      const when = type === 'tv' ? (airTime ?? (episode.air_date ? fullDate(episode.air_date) : 'TBA')) : fullDate(d.release_date);
+      const what = type === 'tv' ? `${d.name ?? d.title} · S${s}E${e}` : (d.title ?? d.name);
+      if (stayMini) {
+        toast(`${what} is not released yet (${when}).`);
+        return;
+      }
+      closePlayerHost();
+      document.body.classList.remove('playing');
+      setBar({ title: 'Not released yet', back: true });
+      app.innerHTML = `<div class="page"><section class="no-server">
+        ${d?.poster_path ? `<img class="no-server-poster" src="${IMG}w342${esc(d.poster_path)}" alt="" decoding="async">` : ''}
+        <div class="no-server-text"><h1>${esc(what)} is not released yet</h1>
+          <p class="muted">Scheduled release: ${esc(when)}.</p>
+          <div class="no-server-actions"><a class="btn primary" href="#/title/${type === 'tv' ? `tv/${id}/${s}` : `movie/${id}`}">View details</a></div>
+        </div></section></div>`;
+      return;
+    }
+    const next = type === 'tv' ? episodeAfter(d, s, e, seasonEpisodes, today, nowMs) : null;
     const epName = episode?.name;
     const src = fillTemplate(sources[server][type === 'movie' ? 'movie' : 'tv'], { tmdb_id: id, season: s, episode: e });
     const backHref = type === 'tv' ? `#/title/tv/${id}/${s}` : `#/title/movie/${id}`;
-    const seasonOptions = (d.seasons ?? []).map(x => `<option value="${x.season_number}" ${x.season_number === s ? 'selected' : ''}>${esc(x.name)} (${x.episode_count})</option>`).join('');
+    const seasonOptions = (d.seasons ?? [])
+      .filter(x => x.episode_count > 0 && (!x.air_date || x.air_date.slice(0, 10) <= today))
+      .map(x => `<option value="${x.season_number}" ${x.season_number === s ? 'selected' : ''}>${esc(x.name)} (${x.episode_count})</option>`).join('');
     const episodeMenuHtml = type === 'tv' ? `<div class="episode-picker">
         <button id="episode-btn" class="btn episode-btn" aria-haspopup="true" aria-expanded="false" title="Choose a season and episode">
           ${icon('list')}<span class="label">Episodes</span><span class="episode-btn-now">S${s}E${e}</span>${icon('chevron')}
@@ -55,13 +100,14 @@ Object.assign(pages, {
       </button>` : '';
     // The bar sits above the iframe, never over it, so the player's own controls stay clickable.
     // The server list opens over the video only while choosing, so it costs the player no space.
-    app.innerHTML = `<div class="player-page">
+    playerHost.hidden = false;
+    playerHost.innerHTML = `<div class="player-page">
       <div class="player-bar">
         <a class="icon-btn ghost" href="${backHref}" data-player-back aria-label="Back" title="Back">${icon('back')}</a>
-        <a class="icon-btn ghost" href="#/" aria-label="Home" title="Home">${icon('home')}</a>
-        <div class="player-title"><b>${esc(d.title ?? d.name)}</b>
-          <span>${type === 'tv' ? `S${s} · E${e}${epName ? ` · ${esc(epName)}` : ''}` : esc(yearOf(d))}</span></div>
-        <a class="btn" href="${backHref}" title="Open the ${type === 'tv' ? 'show' : 'movie'}'s page">${icon('info')}<span class="label">Details</span></a>
+        <a class="icon-btn ghost" href="#/" data-player-home aria-label="Home" title="Home">${icon('home')}</a>
+        <a class="player-title" href="${backHref}"><b>${esc(d.title ?? d.name)}</b>
+          <span>${type === 'tv' ? `S${s} · E${e}${epName ? ` · ${esc(epName)}` : ''}` : esc(yearOf(d))}</span></a>
+        <a class="btn" href="${backHref}" data-player-details title="Open the ${type === 'tv' ? 'show' : 'movie'}'s page">${icon('info')}<span class="label">Details</span></a>
         ${episodeMenuHtml}
         <div class="server-picker">
           <button id="server" class="btn server-btn" aria-haspopup="true" aria-expanded="false" title="Change server">
@@ -74,25 +120,41 @@ Object.assign(pages, {
         </div>
         ${user ? `<span class="divider"></span>${btn('mark', 'check', 'Mark watched')}${btn('wl', 'plus', 'Watchlist')}` : ''}
         ${next ? `<a class="btn primary" href="#/play/tv/${id}/${next[0]}/${next[1]}" title="Next episode: S${next[0]} · E${next[1]}"><span class="label">Next</span>${icon('next')}</a>` : ''}
-        ${fsButton}
+        <button type="button" class="icon-btn ghost mini-btn" title="Mini-player" aria-label="Mini-player" aria-pressed="false">${icon('mini')}</button>
+        <button type="button" class="icon-btn ghost mini-close" title="Close mini-player" aria-label="Close mini-player">${icon('close')}</button>
       </div>
       <iframe class="player" src="${esc(src)}" title="Video player" allow="autoplay *; fullscreen *; encrypted-media *; picture-in-picture *" allowfullscreen referrerpolicy="origin"></iframe></div>`;
+    if (!stayMini) app.innerHTML = '';
+    miniPlayer = stayMini;
+    document.body.classList.toggle('mini-player', stayMini);
+    document.body.classList.toggle('playing', !stayMini);
+    syncWindowButtons();
     nowPlaying = {
       entry: { kind: type, id, title: d.title ?? d.name, season: type === 'tv' ? s : null, episode: type === 'tv' ? e : null, position: 0, duration: 0 },
       runtime: type === 'movie' ? d.runtime : episode?.runtime,
     };
     savePlayed();
-    const serverBtn = document.getElementById('server');
-    const serverMenu = document.getElementById('server-menu');
-    const playerPage = app.querySelector('.player-page');
-    const playerFrame = app.querySelector('.player');
+    const $ = elId => playerHost.querySelector(`#${elId}`);
+    const serverBtn = $('server');
+    const serverMenu = $('server-menu');
+    const playerPage = playerHost.querySelector('.player-page');
+    const playerFrame = playerHost.querySelector('.player');
     // Changing episode replaces the player's history entry, so Back leaves the player instead of replaying earlier episodes.
     // navigation.back() also steps over the entries the video iframe adds, which history.back() would walk through.
     playerPage.addEventListener('click', ev => {
       const a = ev.target.closest('a[href]');
       if (!a) return;
+      const href = a.getAttribute('href');
       if (a.hasAttribute('data-player-back') && window.navigation?.canGoBack) { ev.preventDefault(); navigation.back(); }
-      else if (a.getAttribute('href').startsWith('#/play/')) { ev.preventDefault(); location.replace(a.getAttribute('href')); }
+      else if (href.startsWith('#/play/')) {
+        ev.preventDefault();
+        if (miniPlayer) {
+          const [, , nextType, nextId, nextS, nextE] = href.split('/');
+          pages.play(nextType, nextId, nextS, nextE).catch(toast);
+        } else {
+          location.replace(href);
+        }
+      }
     });
     const sendQuality = () => {
       if (!playerFrame.isConnected) return;
@@ -188,6 +250,7 @@ Object.assign(pages, {
       };
     };
     if (auto && remembered === null) race();
+    activePlayer = { key: playerKey, hash: playerHash, backHref, stop: () => stopRace() };
     serverMenu.onclick = ev => {
       const option = ev.target.closest('[data-server]');
       if (!option) return;
@@ -203,12 +266,12 @@ Object.assign(pages, {
       setServer(+option.dataset.server);
       switchTo(+option.dataset.server);
     };
-    const episodePicker = app.querySelector('.episode-picker');
+    const episodePicker = playerHost.querySelector('.episode-picker');
     if (episodePicker) {
-      const episodeBtn = document.getElementById('episode-btn');
-      const episodeMenu = document.getElementById('episode-menu');
-      const episodeSeason = document.getElementById('episode-season');
-      const episodeList = document.getElementById('episode-list');
+      const episodeBtn = $('episode-btn');
+      const episodeMenu = $('episode-menu');
+      const episodeSeason = $('episode-season');
+      const episodeList = $('episode-list');
       const seasons = new Map();
       const loadEpisodes = async n => {
         episodeList.innerHTML = '<p class="menu-note">Loading…</p>';
@@ -219,7 +282,10 @@ Object.assign(pages, {
             seasons.set(n, season);
           }
           if (!episodeMenu.isConnected || +episodeSeason.value !== n) return;
-          const eps = season.episodes ?? [];
+          const episodes = await withEpisodeAirTimes(id, n, season.episodes ?? []);
+          if (!episodeMenu.isConnected || +episodeSeason.value !== n) return;
+          const now = isoDate();
+          const eps = episodes.filter(ep => isEpisodeReleased(ep, now, Date.now()));
           episodeList.innerHTML = eps.length ? eps.map(ep => {
             const active = n === s && ep.episode_number === e;
             const row = `<span class="episode-code">E${ep.episode_number}</span>
@@ -228,7 +294,7 @@ Object.assign(pages, {
             return active
               ? `<div class="episode-option current" aria-current="page">${row}</div>`
               : `<a class="episode-option" href="#/play/tv/${id}/${n}/${ep.episode_number}">${row}</a>`;
-          }).join('') : '<p class="menu-note">No episodes in this season.</p>';
+          }).join('') : '<p class="menu-note">No released episodes in this season.</p>';
           episodeList.scrollTop = 0;
           episodeList.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
         } catch (err) {
@@ -247,7 +313,6 @@ Object.assign(pages, {
     if (!user) return;
 
     // Trakt actions are manual: nothing is sent until the user presses a button.
-    const $ = id => document.getElementById(id);
     const body = { [`${tt}s`]: [ids(id)] };
     let marked = tt === 'movie' && watchedMovie(id);
     let markedNow = false; // during this viewing; a rewatch is still offered the prompt
@@ -263,7 +328,7 @@ Object.assign(pages, {
       if (type === 'tv') refreshProgress().catch(console.warn);
       marked = markedNow = true;
       paint();
-      app.querySelector('.finish-prompt')?.remove();
+      playerPage.querySelector('.finish-prompt')?.remove();
       toast('Marked watched on Trakt');
     });
     // Near the end, offer to record the watch. Nothing is sent unless it is pressed, as watch tracking stays manual.
@@ -360,7 +425,6 @@ addEventListener('scroll', () => document.body.classList.toggle('scrolled', scro
 // which comes first in the document so the pages' getElementById calls find it, then swaps in one step.
 async function route({ soft = false } = {}) {
   const token = ++routeToken;
-  nowPlaying = null;
   document.getElementById('soft-render')?.remove();
   document.querySelectorAll('.menu').forEach(m => m.remove()); // their actions belong to the page being left
   growGrid = null;
@@ -392,7 +456,9 @@ async function route({ soft = false } = {}) {
       if (i < 0) a.removeAttribute('aria-current');
       else a.setAttribute('aria-current', i === 0 ? 'page' : 'true');
     });
-    document.body.classList.toggle('playing', showsPlayer(page));
+    const playing = showsPlayer(page);
+    if (!playing && !miniPlayer && activePlayer) closePlayerHost();
+    document.body.classList.toggle('playing', playing);
     syncRailGroups();
     document.body.classList.toggle('searching', page === 'search');
     if (page !== 'search') searchBox.value = '';

@@ -1,6 +1,7 @@
 // Shared state and helpers: Tauri calls, preferences, fullscreen, the Trakt library mirror.
 const { invoke } = window.__TAURI__.core;
 const main = document.getElementById('app');
+const playerHost = document.getElementById('player-host');
 let app = main; // where pages render; a soft refresh points this at a hidden copy
 const IMG = 'https://image.tmdb.org/t/p/';
 
@@ -19,6 +20,7 @@ let lib = null;       // Trakt library mirror from `sync`
 let avatarUrl = null; // blob: URL of the cached Trakt avatar
 let routeToken = 0;   // ignores async results that arrive after the page changed
 let nowPlaying = null; // { entry, runtime } while the player is open
+let activePlayer = null; // { key, hash, backHref, stop } while #player-host holds a player
 const pages = {};       // route name -> page function, filled in by the pages-*.js scripts
 
 // ---------- helpers
@@ -27,8 +29,6 @@ const ids = id => ({ ids: { tmdb: +id } });
 const yearOf = d => (d.release_date ?? d.first_air_date ?? '').slice(0, 4);
 const num = n => (n ?? 0).toLocaleString();
 const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-const fsButton = `<button class="icon-btn ghost fs-btn" title="Fullscreen (F11)" aria-label="Toggle fullscreen">
-  <svg class="i fs-on" aria-hidden="true"><use href="#i-expand"/></svg><svg class="i fs-off" aria-hidden="true"><use href="#i-shrink"/></svg></button>`;
 
 // Runs a button's action with the button disabled; errors go to the toast.
 const busy = (el, fn) => el && (el.onclick = async () => { el.disabled = true; try { await fn(); } catch (e) { toast(e); } el.disabled = false; });
@@ -169,15 +169,65 @@ document.addEventListener('keydown', ev => {
   closeMenus();
 });
 
-// ---------- fullscreen: F11, the fullscreen buttons, and the player's own fullscreen button fill the screen
+// ---------- fullscreen and in-app mini-player dock
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 let fullscreenByPlayer = false; // the window went fullscreen because the player iframe asked for it
+let miniPlayer = false;
+
+function syncWindowButtons() {
+  document.querySelectorAll('.mini-btn').forEach(b => {
+    b.classList.toggle('on', miniPlayer);
+    b.setAttribute('aria-pressed', String(miniPlayer));
+    b.title = miniPlayer ? 'Expand player' : 'Mini-player';
+  });
+}
+
+function closePlayerHost() {
+  activePlayer?.stop?.();
+  activePlayer = null;
+  nowPlaying = null;
+  miniPlayer = false;
+  playerHost.innerHTML = '';
+  playerHost.hidden = true;
+  document.body.classList.remove('mini-player', 'playing');
+  syncWindowButtons();
+}
+
+function dockMiniPlayer() {
+  if (!activePlayer || miniPlayer) return;
+  if (document.body.classList.contains('fullscreen')) setFullscreen(false).catch(console.warn);
+  miniPlayer = true;
+  document.body.classList.add('mini-player');
+  document.body.classList.remove('playing');
+  syncWindowButtons();
+  const target = activePlayer.backHref || '#/';
+  if (location.hash.startsWith('#/play/')) {
+    if (window.navigation?.canGoBack) navigation.back();
+    else location.hash = target;
+  }
+}
+
+function expandMiniPlayer() {
+  if (!activePlayer) return;
+  const target = activePlayer.hash;
+  miniPlayer = false;
+  document.body.classList.remove('mini-player');
+  syncWindowButtons();
+  if (location.hash !== target) location.hash = target;
+  else document.body.classList.add('playing');
+}
+
 async function setFullscreen(on) {
+  if (on && miniPlayer) expandMiniPlayer();
   await appWindow.setFullscreen(on);
   document.body.classList.toggle('fullscreen', on);
 }
 const toggleFullscreen = () => appWindow.isFullscreen().then(on => setFullscreen(!on)).catch(toast);
-document.addEventListener('click', ev => { if (ev.target.closest('.fs-btn')) toggleFullscreen(); });
+document.addEventListener('click', ev => {
+  if (ev.target.closest('.fs-btn')) toggleFullscreen();
+  else if (ev.target.closest('.mini-btn')) miniPlayer ? expandMiniPlayer() : dockMiniPlayer();
+  else if (ev.target.closest('.mini-close')) closePlayerHost();
+});
 document.addEventListener('keydown', ev => {
   if (ev.key === 'F11') { ev.preventDefault(); toggleFullscreen(); }
   // A press that closes a drawer or menu shouldn't also leave fullscreen.
@@ -217,6 +267,37 @@ async function refreshProgress() {
   nextEps = new Map(items.filter(p => p.progress?.next_episode && p.show?.ids?.tmdb).map(p => [p.show.ids.tmdb, [p.progress.next_episode.season, p.progress.next_episode.number]]));
 }
 
+let airingToday = new Map(); // show TMDB id -> { season, number, title, label, count }
+let airingTodayDay = '';
+async function loadAiringToday() {
+  if (!user) {
+    airingToday = new Map();
+    airingTodayDay = '';
+    return airingToday;
+  }
+  const today = isoDate();
+  if (airingTodayDay === today) return airingToday;
+  const items = await traktGet(`/calendars/my/shows/${today}/1`).catch(() => []);
+  if (!user) return airingToday;
+  airingToday = airingTodayMap(items);
+  airingTodayDay = today;
+  return airingToday;
+}
+
+// Attaches Trakt's exact UTC `first_aired` timestamps when an episode airs today (TMDB only has calendar dates).
+async function withEpisodeAirTimes(tmdbShowId, season, episodes, knownTraktId = null) {
+  const today = isoDate();
+  if (!(episodes ?? []).some(ep => ep?.air_date?.slice(0, 10) === today)) return episodes ?? [];
+  let traktId = knownTraktId;
+  if (!traktId) {
+    const found = await traktGet(`/search/tmdb/${tmdbShowId}?type=show`).catch(() => null);
+    traktId = found?.[0]?.show?.ids?.trakt ?? null;
+  }
+  if (!traktId) return episodes;
+  const traktEps = await traktGet(`/shows/${traktId}/seasons/${season}?extended=full`).catch(() => null);
+  return mergeEpisodeAirTimes(episodes, traktEps);
+}
+
 // Keeps the local history current, a step a second, for as long as this person stays signed in. It carries on
 // across pages, because the first sync of a long history takes a while. Profile redraws if anything arrived.
 let historyRun = null;
@@ -243,6 +324,10 @@ async function refreshUser() {
   user = await invoke('status');
   lib = user ? await invoke('library') : null;
   if (user && !lib?.activities) lib = await invoke('sync'); // first sign-in: no local copy to draw from yet
+  if (!user) {
+    airingToday = new Map();
+    airingTodayDay = '';
+  }
   await refreshProgress().catch(console.warn);
   if (avatarUrl) URL.revokeObjectURL(avatarUrl);
   avatarUrl = null;
@@ -262,6 +347,7 @@ async function syncInBackground() {
   lib = await invoke('sync');
   runHistorySync();
   if (lib?.activities?.all === before) return;
+  airingTodayDay = '';
   await refreshProgress();
   if (!nowPlaying && !location.hash.startsWith('#/settings')) route({ soft: true }); // Settings may hold a half-typed server
 }

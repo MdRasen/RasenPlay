@@ -10,17 +10,21 @@ const watchAction = (it, s, e) => user ? `<button type="button" class="card-acti
 // Takes a title off a list of the person's own. `path` is the Trakt route that removes it.
 const removeAction = (it, path, label, done = 'Removed') => `<button type="button" class="card-action" title="${esc(label)}" aria-label="${esc(label)}: ${esc(it.title)}" data-remove-path="${esc(path)}" data-remove-type="${it.type}" data-id-value="${it.id}" data-remove-done="${esc(done)}">${icon('close')}</button>`;
 
+const airingInfo = it => it?.type === 'tv' ? airingToday.get(it.id) ?? null : null;
+
 function posterCard(it, { label, titled, action, play } = {}) {
   const tt = traktType(it.type);
   const started = it.type === 'tv' && nextEps.has(it.id);
   const watched = it.type === 'movie' ? watchedMovie(it.id) : !!watchedShow(it.id) && !started;
   const status = statusTag({ dropped: it.type === 'tv' && droppedShow(it.id), watched, started, postCredits: it.postCredits, watchlisted: inWatchlist(tt, it.id) });
+  const air = !watched ? airingInfo(it) : null;
+  const airTag = air ? `<i class="tag airing-tag" title="New episode airing today (${esc(air.label)}${air.title ? ` · ${esc(air.title)}` : ''})">Today</i>` : '';
   // Media mode mixes both types, so each card says which it is.
   const typeTag = getMode() === 'media' ? `<i class="tag type-tag" title="${it.type === 'tv' ? 'Show' : 'Movie'}">${icon(it.type === 'tv' ? 'tv' : 'film')}</i>` : '';
   const tags = (label ? [label] : [it.year, it.type === 'tv' ? it.episodes && `${it.episodes} eps` : runtimeText(it.runtime)]).filter(Boolean);
-  return `<div class="media-card${watched ? ' is-watched' : ''}"${rateAttrs(it)}>
+  return `<div class="media-card${watched ? ' is-watched' : ''}${air ? ' is-airing-today' : ''}"${rateAttrs(it)}>
     <a class="poster" href="#/title/${it.type}/${it.id}" data-type="${it.type}" data-id="${it.id}" title="${esc(it.title)}" aria-label="${esc([it.title, it.year].filter(Boolean).join(', '))}">
-      <div class="art"><span class="cover-title">${esc(it.title)}</span><div class="tags">${typeTag}</div>${status ? `<i class="status-tag">${esc(status)}</i>` : ''}</div>
+      <div class="art"><span class="cover-title">${esc(it.title)}</span><div class="tags">${typeTag}${airTag}</div>${status ? `<i class="status-tag">${esc(status)}</i>` : ''}</div>
       <div class="card-footer${titled ? ' titled' : ''}">${titled ? `<b>${esc(it.title)}</b>` : ''}${tags.map(t => `<span class="meta-tag">${esc(t)}</span>`).join('')}${ratingSlot()}</div></a>
     ${playButton(it, play)}${cardMenuButton(it)}${action ?? ''}</div>`;
 }
@@ -29,9 +33,11 @@ const traktPosters = (path, type, label) => async () => posters(await traktGet(p
 
 // Every card opens its title page. Where a card can also start watching, `play` is the player link, a button of its own.
 const playButton = (it, play) => play ? `<a class="card-play" href="${play}" title="Play" aria-label="Play ${esc(it.title)}"><span class="play-icon">${icon('play')}</span></a>` : '';
-function progressCard(href, it, line, pct, note, { action, play } = {}) {
-  return `<div class="media-card landscape-card"${rateAttrs(it)}><a class="ep-card" href="${href}" data-type="${it.type}" data-id="${it.id}" data-art="backdrop" title="${esc(it.title)}">
-    <div class="art"><span class="cover-title">${esc(it.title)}</span>${ratingSlot()}</div>
+function progressCard(href, it, line, pct, note, { action, play, showAiring = false } = {}) {
+  const air = showAiring ? airingInfo(it) : null;
+  const airTag = air ? `<div class="tags"><i class="tag airing-tag" title="New episode airing today: ${esc(air.label)}${air.title ? ` · ${esc(air.title)}` : ''}">Today · ${esc(air.label)}</i></div>` : '';
+  return `<div class="media-card landscape-card${air ? ' is-airing-today' : ''}"${rateAttrs(it)}><a class="ep-card" href="${href}" data-type="${it.type}" data-id="${it.id}" data-art="backdrop" title="${esc(it.title)}">
+    <div class="art"><span class="cover-title">${esc(it.title)}</span>${airTag}${ratingSlot()}</div>
     <b>${esc(it.title)}</b><span>${esc(line)}</span>
     ${pct === null ? '' : `<div class="bar"><i style="width:${Math.min(100, Math.round(pct))}%"></i></div>`}<small>${esc(note)}</small></a>${playButton(it, play)}${action ?? ''}</div>`;
 }
@@ -47,7 +53,7 @@ function continueCard(x) {
   const ep = p.next_episode;
   if (!ep) return '';
   const left = p.aired - p.completed;
-  return epCard(it, ep.season, ep.number, ep.title, 100 * p.completed / p.aired, `${left} episode${left === 1 ? '' : 's'} left`, { action: watchAction(it, ep.season, ep.number) });
+  return epCard(it, ep.season, ep.number, ep.title, 100 * p.completed / p.aired, `${left} episode${left === 1 ? '' : 's'} left`, { action: watchAction(it, ep.season, ep.number), showAiring: true });
 }
 const loadContinue = async limit => {
   const [shows, movies] = await Promise.all([
@@ -116,13 +122,15 @@ const listTile = (l, href = `#/list/${+l.ids.trakt}`) => `<a class="list-tile" h
 function summaryCard(it, { sortValue, label, line, play, action } = {}) {
   const genres = (it.genres ?? []).slice(0, 2).join(', ');
   const score = sortValue ?? '';
+  const air = airingInfo(it);
+  const airPill = air ? `<span class="meta-tag airing-pill" title="New episode airing today (${esc(air.label)}${air.title ? ` · ${esc(air.title)}` : ''})">Today · ${esc(air.label)}</span>` : '';
   const tags = [label, it.year, it.type === 'tv' ? it.episodes && `${it.episodes} eps` : runtimeText(it.runtime)].filter(Boolean);
-  return `<div class="media-card summary-card"${rateAttrs(it)}>
+  return `<div class="media-card summary-card${air ? ' is-airing-today' : ''}"${rateAttrs(it)}>
     <a class="summary-link" href="#/title/${it.type}/${it.id}" data-type="${it.type}" data-id="${it.id}" data-art="summary" title="${esc(it.title)}">
       <div class="summary-back"></div>
       <div class="art summary-thumb"><span class="cover-title">${esc(it.title)}</span></div>
       <div class="summary-body"><b>${esc(it.title)}</b>${line ? `<small>${esc(line)}</small>` : ''}${genres ? `<small class="muted">${esc(genres)}</small>` : ''}
-        ${ratingSlot(true)}<div class="summary-tags">${tags.map(t => `<span class="meta-tag">${esc(t)}</span>`).join('')}</div>
+        ${ratingSlot(true)}<div class="summary-tags">${airPill}${tags.map(t => `<span class="meta-tag">${esc(t)}</span>`).join('')}</div>
         ${score ? `<span class="summary-score">${esc(score)}</span>` : ''}</div></a>
     ${playButton(it, play)}${cardMenuButton(it)}${action ?? ''}</div>`;
 }

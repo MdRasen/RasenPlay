@@ -192,7 +192,10 @@ Object.assign(pages, {
       return;
     }
     const token = routeToken;
-    const stats = await invoke('stats', { kind: null }).catch(() => null);
+    const [stats] = await Promise.all([
+      invoke('stats', { kind: null }).catch(() => null),
+      getMode() !== 'movie' ? loadAiringToday().catch(console.warn) : Promise.resolve(),
+    ]);
     if (token !== routeToken) return;
     app.innerHTML = '<div class="page"><h1 class="sr-only">Home</h1></div>';
     const into = app.firstElementChild;

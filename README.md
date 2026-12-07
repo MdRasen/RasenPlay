@@ -38,7 +38,7 @@ The player shows a trailer because RasenPlay ships with no video servers.
 - **See the ratings:** Nanocrowd's audience rating on every card with no setup. Add your own free [MDBList](https://mdblist.com/preferences/#api) key in Settings for IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and TMDB too, plus the RasenPlay score, the average of them all. Settings shows how many MDBList requests are left today.
 - **Sort and filter by rating:** order any page or row of titles, Home included, by any of those ratings, or keep only the ones within a range, such as IMDb 7.5 and up. The sort menu sits in the top bar on every page, the ranked titles are numbered, and a rating from few votes counts for less, as on IMDb's Top 250. It all happens on your PC, over the first 300 titles of a page.
 - **Browse by vibe:** Nanocrowd's genres with the mood words viewers use for them, plus each movie's and show's vibe tags and titles that feel like it.
-- **Track with Trakt:** continue watching, calendar, watchlist, history, library, progress, your lists, ratings, favorites, notes and recommendations.
+- **Track with Trakt:** continue watching, calendar, watchlist, history, library, progress, your lists, ratings, favorites, notes and recommendations, plus **Airing today** highlights and filters for shows with new episodes today. Only released episodes (checked against broadcast time) appear in Seasons and the player.
 - **See your stats:** totals, top genres, ratings, activity and a watching streak, worked out on your PC with no VIP needed. They work offline too.
 - **Stay in control:** nothing is marked as watched until you ask, with no check-ins or scrobbling.
 - **Recently played:** your own list and progress, kept on your PC and separate from Trakt. Progress shows when the player exposes its video.
@@ -47,7 +47,7 @@ The player shows a trailer because RasenPlay ships with no video servers.
 - **Use your own servers:** add as many as you like with custom colour badges and notes, and switch between them while watching. Auto races up to 6 servers, picks the sharpest, and remembers it for each title.
 - **Finish and record:** near the end of a movie or episode, RasenPlay offers to add it to your Trakt history. Nothing is sent unless you press it.
 - **Find more info:** links to IMDb, Letterboxd, TMDB, Rotten Tomatoes, Metacritic and Trakt.
-- **Watch distraction-free:** fullscreen mode, and pop-ups from embedded pages are blocked.
+- **Watch distraction-free:** dock the **in-app Mini-Player** to keep watching while browsing inside RasenPlay, or use fullscreen (`F11`) while pop-ups from embedded pages stay blocked.
 
 ## Install
 

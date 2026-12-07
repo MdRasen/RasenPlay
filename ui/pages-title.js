@@ -171,7 +171,9 @@ async function showTitle(type, id, season = null) {
   const length = runtimeText(t?.runtime ?? d.runtime);
   const airing = t?.status ?? d.status;
   const line = [yearOf(d), length, type === 'tv' && (t?.aired_episodes ?? d.number_of_episodes) && `${t?.aired_episodes ?? d.number_of_episodes} episodes`, t?.certification, statusText(t?.genres?.[0] ?? d.genres?.[0]?.name), airing && !/^released$/i.test(airing) && statusText(airing)].filter(Boolean);
-  const canPlay = playHref(type, id);
+  const releaseDate = (type === 'movie' ? (t?.released ?? d.release_date) : (t?.first_aired ?? d.first_air_date))?.slice(0, 10);
+  const titleReleased = !releaseDate || releaseDate <= isoDate();
+  const canPlay = titleReleased ? playHref(type, id) : '';
   const tagline = t?.tagline ?? d.tagline;
 
   app.innerHTML = `<section class="summary">
@@ -187,7 +189,7 @@ async function showTitle(type, id, season = null) {
         ${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ''}
         <p class="overview" id="overview">${esc(t?.overview ?? d.overview)}</p>
         <div class="action-bar">
-          <a class="action-play" href="${canPlay}">${icon('play')}<span>${next ? `S${next[0]}E${next[1]}` : 'Play'}</span></a>
+          ${canPlay ? `<a class="action-play" href="${canPlay}">${icon('play')}<span>${next ? `S${next[0]}E${next[1]}` : 'Play'}</span></a>` : ''}
           ${user ? `<button type="button" class="action-btn track-btn${watched ? ' on' : ''}" id="track" title="Mark as watched" aria-label="Mark as watched">${icon('check')}</button>
             <button type="button" class="action-btn${listed ? ' on' : ''}" id="watchlist" title="${listed ? 'On your watchlist' : 'Add to watchlist'}" aria-label="${listed ? 'Remove from watchlist' : 'Add to watchlist'}" aria-pressed="${!!listed}">${icon('bookmark')}</button>` : ''}
           ${trailerLink ? `<a class="action-btn" ${trailerLink} title="Trailer" aria-label="Watch the trailer">${icon('video')}</a>` : ''}
@@ -288,7 +290,8 @@ async function showTitle(type, id, season = null) {
 // ---------- seasons
 async function seasonRail({ d, id, t, into, season, next }) {
   const token = routeToken;
-  const list = (d.seasons ?? []).filter(s => s.episode_count > 0);
+  const today = isoDate();
+  const list = (d.seasons ?? []).filter(s => s.episode_count > 0 && (!s.air_date || s.air_date.slice(0, 10) <= today));
   if (!list.length) return;
   const requested = season ?? seasonChoice.get(id);
   const fallback = (next ?? [list.find(s => s.season_number > 0)?.season_number ?? list[0].season_number])[0];
@@ -312,11 +315,16 @@ async function seasonRail({ d, id, t, into, season, next }) {
     select.value = String(n);
     const data = await tmdb(`/tv/${id}/season/${n}`);
     if (token !== routeToken) return;
+    const episodes = await withEpisodeAirTimes(id, n, data.episodes ?? [], t?.ids?.trakt);
+    if (token !== routeToken) return;
+    const now = isoDate();
+    const nowMs = Date.now();
+    const released = episodes.filter(e => isEpisodeReleased(e, now, nowMs));
     const eps = progress?.seasons?.find(x => x.number === n)?.episodes ?? [];
     const isWatched = e => eps.some(x => x.number === e && x.completed);
     const track = document.getElementById('episodes');
     const fallbackArt = d.backdrop_path || d.poster_path;
-    track.innerHTML = (data.episodes ?? []).map(e => {
+    track.innerHTML = released.length ? released.map(e => {
       const epTitle = e.name || `Episode ${e.episode_number}`;
       const imgPath = e.still_path || fallbackArt;
       const isFallback = !e.still_path && !!fallbackArt;
@@ -324,11 +332,11 @@ async function seasonRail({ d, id, t, into, season, next }) {
       <button type="button" class="episode-open" data-episode="${e.episode_number}" aria-label="Episode ${e.episode_number}: ${esc(epTitle)}">
         <div class="art${imgPath ? ' has-art' : ''}${isFallback ? ' is-fallback' : ''}"${imgPath ? ` style="background-image:url('${IMG}w500${esc(imgPath)}')"` : ''}><span class="cover-title">${esc(epTitle)}</span>${isWatched(e.episode_number) ? '<i class="status-tag">Watched</i>' : ''}</div>
         <b>${e.episode_number}. ${esc(epTitle)}</b><small class="muted">${esc(shortDate(e.air_date) || 'TBA')}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</small></button></div>`;
-    }).join('');
+    }).join('') : '<p class="menu-note">No released episodes yet.</p>';
     track.onclick = ev => {
       const open = ev.target.closest('[data-episode]');
       if (!open) return;
-      const e = (data.episodes ?? []).find(x => x.episode_number === +open.dataset.episode);
+      const e = released.find(x => x.episode_number === +open.dataset.episode);
       if (!e) return;
       episodeDrawer({ id, season: n, e, watched: isWatched(e.episode_number), name: d.name ?? d.title, fallbackArt, onChange: () => route({ soft: true }) });
     };
@@ -352,16 +360,19 @@ async function seasonRail({ d, id, t, into, season, next }) {
 function episodeDrawer({ id, season, e, watched, name, fallbackArt, onChange }) {
   const epTitle = e.name || `Episode ${e.episode_number}`;
   const imgPath = e.still_path || fallbackArt;
+  const released = isEpisodeReleased(e, isoDate());
   const d = drawer({
     title: epTitle,
     body: `${imgPath ? `<img class="episode-still${!e.still_path ? ' is-fallback' : ''}" src="${IMG}w780${esc(imgPath)}" alt="" decoding="async">` : ''}
       <p class="muted">${esc(name)} · S${season}E${e.episode_number}${e.air_date ? ` · ${esc(shortDate(e.air_date))}` : ''}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</p>
-      <div class="episode-actions"><a class="btn primary" href="#/play/tv/${id}/${season}/${e.episode_number}" data-close>${icon('play')}Play</a>
-        ${user ? `<button type="button" class="btn${watched ? ' on' : ''}" id="episode-watch">${icon('check')}${watched ? 'Watched' : 'Mark watched'}</button>` : ''}</div>
+      ${released
+        ? `<div class="episode-actions"><a class="btn primary" href="#/play/tv/${id}/${season}/${e.episode_number}" data-close>${icon('play')}Play</a>
+            ${user ? `<button type="button" class="btn${watched ? ' on' : ''}" id="episode-watch">${icon('check')}${watched ? 'Watched' : 'Mark watched'}</button>` : ''}</div>`
+        : `<p class="muted">Not released yet${e.air_date ? ` · Airs ${esc(fullDate(e.air_date))}` : ''}.</p>`}
       ${e.overview ? `<p class="overview">${esc(e.overview)}</p>` : ''}`,
   });
-  d.querySelector('a[data-close]').addEventListener('click', () => d.close());
-  if (!user) return;
+  d.querySelector('a[data-close]')?.addEventListener('click', () => d.close());
+  if (!user || !released) return;
   busy(d.querySelector('#episode-watch'), async () => {
     await write(watched ? '/sync/history/remove' : '/sync/history', episodeBody(id, season, e.episode_number));
     await refreshProgress().catch(console.warn);

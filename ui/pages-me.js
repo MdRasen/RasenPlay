@@ -16,6 +16,8 @@ function bindSort(root, sorts) {
 }
 const SHOW_SORTS = [{ value: '', label: 'Default' }, { value: 'smart', label: 'Smart', how: 'desc' }, { value: 'released', label: 'Release date', how: 'desc' }, { value: 'remaining', label: 'Remaining', how: 'asc' }];
 const sortQuery = sort => sort.value ? `&sort_by=${sort.value}&sort_how=${sort.how}` : '';
+let progressAiringOnly = false;
+let watchlistAiringOnly = false;
 // The default is the person's own order on Trakt.
 const LIST_SORTS = [
   { value: '', by: 'rank', how: 'asc', label: 'Default' }, { value: 'added', how: 'desc', label: 'Added date' }, { value: 'runtime', how: 'desc', label: 'Runtime' },
@@ -45,20 +47,31 @@ function progressGridCard(x) {
 Object.assign(pages, {
   async progress() {
     if (!user) { app.innerHTML = signInPrompt('progress'); return; }
+    const token = routeToken;
+    const showsAllowed = getMode() !== 'movie';
+    if (showsAllowed) await loadAiringToday().catch(console.warn);
+    if (token !== routeToken) return;
+    const airingOnly = showsAllowed && progressAiringOnly;
     const sort = chosenSort(SHOW_SORTS);
-    app.innerHTML = '<div class="page"><h1 class="sr-only">Continue Watching</h1></div>';
+    app.innerHTML = `<div class="page"><h1 class="sr-only">Continue Watching</h1>
+      ${showsAllowed ? `<div class="page-tools"><label class="check"><input type="checkbox" id="progress-airing"${airingOnly ? ' checked' : ''}><span>Airing today</span></label></div>` : ''}</div>`;
     const into = app.firstElementChild;
+    const toggle = into.querySelector('#progress-airing');
+    if (toggle) toggle.onchange = () => { progressAiringOnly = toggle.checked; route({ soft: true }); };
     const query = sortQuery(sort);
     await renderGrid(into, {
-      cls: 'summary-grid', empty: 'Nothing in progress. Start something and it will show here.',
+      cls: 'summary-grid', empty: airingOnly ? 'No shows airing today.' : 'Nothing in progress. Start something and it will show here.',
       pageSize: getMode() === 'movie' ? Infinity : 100,
       // Paused movies all come with the first page.
       load: async page => {
-        const shows = getMode() === 'movie' ? [] : await traktGet(`/sync/progress/up_next_nitro?page=${page}&limit=100${query}`);
+        const shows = showsAllowed ? await traktGet(`/sync/progress/up_next_nitro?page=${page}&limit=100${query}`) : [];
         const movies = page > 1 || getMode() === 'show' ? [] : await traktGet('/sync/playback/movies?limit=100');
         return mergeProgress(shows ?? [], movies ?? [], !!sort.value);
       },
-      card: progressGridCard,
+      card: x => {
+        if (airingOnly && (!x.show || !airingToday.has(x.show.ids?.tmdb))) return '';
+        return progressGridCard(x);
+      },
     });
   },
 
@@ -178,13 +191,25 @@ Object.assign(pages, {
 
   async watchlist() {
     if (!user) { app.innerHTML = signInPrompt('watchlist'); return; }
+    const token = routeToken;
+    const showsAllowed = getMode() !== 'movie';
+    if (showsAllowed) await loadAiringToday().catch(console.warn);
+    if (token !== routeToken) return;
+    const airingOnly = showsAllowed && watchlistAiringOnly;
+    const airingCount = showsAllowed ? (lib?.watchlist_shows ?? []).filter(x => airingToday.has(x?.show?.ids?.tmdb)).length : 0;
     const sort = chosenSort(WATCHLIST_SORTS);
-    app.innerHTML = '<div class="page"><h1 class="sr-only">Watchlist</h1></div>';
+    app.innerHTML = `<div class="page"><h1 class="sr-only">Watchlist</h1>
+      ${showsAllowed ? `<div class="page-tools"><label class="check"><input type="checkbox" id="watchlist-airing"${airingOnly ? ' checked' : ''}><span>Airing today${airingCount ? ` (${airingCount})` : ''}</span></label></div>` : ''}</div>`;
     const into = app.firstElementChild;
+    const toggle = into.querySelector('#watchlist-airing');
+    if (toggle) toggle.onchange = () => { watchlistAiringOnly = toggle.checked; route({ soft: true }); };
     await renderGrid(into, {
-      cls: 'summary-grid', empty: 'Your watchlist is empty.',
+      cls: 'summary-grid', empty: airingOnly ? 'No watchlisted shows airing today.' : 'Your watchlist is empty.',
       load: page => traktGet(`/sync/watchlist/${syncTypes()}/${sortPath(sort)}?page=${page}&limit=100&extended=full`),
-      card: x => sortedCard(x, sort),
+      card: x => {
+        if (airingOnly && (!x.show || !airingToday.has(x.show.ids?.tmdb))) return '';
+        return sortedCard(x, sort);
+      },
     });
   },
 

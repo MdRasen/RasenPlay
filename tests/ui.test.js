@@ -369,10 +369,29 @@ test('preferred quality is 1080p unless chosen', () => {
   assert.equal(qualityOf(undefined), '1080p');
 });
 
-test('episodeAfter', () => {
+test('episodeAfter, isEpisodeReleased, and mergeEpisodeAirTimes', () => {
+  const { isEpisodeReleased, mergeEpisodeAirTimes } = require('../ui/lib.js');
+  assert.equal(isEpisodeReleased({ air_date: '2026-12-07' }, '2026-12-07'), true);
+  assert.equal(isEpisodeReleased({ air_date: '2026-12-08' }, '2026-12-07'), false);
+  assert.equal(isEpisodeReleased({ air_date: null }, '2026-12-07'), false);
+  const beforeAir = Date.parse('2026-12-07T17:00:00.000Z');
+  const atAir = Date.parse('2026-12-07T18:00:00.000Z');
+  const merged = mergeEpisodeAirTimes(
+    [
+      { episode_number: 92, air_date: '2026-12-06' },
+      { episode_number: 93, air_date: '2026-12-07' },
+      { episode_number: 94, air_date: '2026-12-08' },
+    ],
+    [{ number: 93, first_aired: '2026-12-07T18:00:00.000Z' }],
+  );
+  assert.equal(isEpisodeReleased(merged[1], '2026-12-07', beforeAir), false);
+  assert.equal(isEpisodeReleased(merged[1], '2026-12-07', atAir), true);
   assert.deepEqual(episodeAfter(show, 1, 1), [1, 2]);
   assert.deepEqual(episodeAfter(show, 1, 2), [2, 1]);
   assert.equal(episodeAfter(show, 2, 2), null);
+  assert.equal(episodeAfter({ seasons: [{ season_number: 20, episode_count: 106 }] }, 20, 92, merged, '2026-12-07', beforeAir), null);
+  assert.deepEqual(episodeAfter({ seasons: [{ season_number: 20, episode_count: 106 }] }, 20, 92, merged, '2026-12-07', atAir), [20, 93]);
+  assert.equal(episodeAfter({ seasons: [{ season_number: 20, episode_count: 106 }] }, 20, 93, merged, '2026-12-07', atAir), null);
 });
 
 // lib.js alone passing says nothing about the page scripts: one bad line there leaves the app blank.
@@ -578,4 +597,17 @@ test('listShareUrl builds Trakt share URLs for non-private lists', () => {
   assert.equal(listShareUrl({ privacy: 'link', share_link: 'https://trakt.tv/lists/99', ids: { trakt: 99 } }), 'https://trakt.tv/lists/99');
   assert.equal(listShareUrl({ privacy: 'link', ids: { trakt: 99, slug: 'my-list' } }, 'md rasen'), 'https://app.trakt.tv/users/md%20rasen/lists/my-list');
   assert.equal(listShareUrl({ privacy: 'public', ids: { trakt: 42 } }), 'https://app.trakt.tv/lists/42');
+});
+
+test('airingTodayMap indexes today calendar shows by TMDB id', () => {
+  const { airingTodayMap } = require('../ui/lib.js');
+  const map = airingTodayMap([
+    { show: { ids: { tmdb: 1396 } }, episode: { season: 5, number: 14, title: 'Ozymandias' } },
+    { show: { ids: { tmdb: 1396 } }, episode: { season: 5, number: 15, title: 'Granite State' } },
+    { show: { ids: { tmdb: 0 } }, episode: { season: 1, number: 1 } },
+    { movie: { ids: { tmdb: 99 } } },
+  ]);
+  assert.equal(map.size, 1);
+  assert.deepEqual(map.get(1396), { season: 5, number: 14, title: 'Ozymandias', label: 'S5E14', count: 2 });
+  assert.equal(airingTodayMap(null).size, 0);
 });

@@ -111,10 +111,33 @@ function raceTargets(sources, current, max = RACE_MAX_SERVERS) {
 }
 const raceEarlyDone = (heights, targets) => targets.length > 0 && targets.every(i => (heights[i] || 0) > 0);
 
-// Episode after s/e using TMDB's season list, or null at the end of the show.
-function episodeAfter(show, s, e) {
-  const count = n => show.seasons?.find(x => x.season_number === n)?.episode_count ?? 0;
-  return e < count(s) ? [s, e + 1] : count(s + 1) ? [s + 1, 1] : null;
+function isEpisodeReleased(ep, today = isoDate(), nowMs = Date.now()) {
+  if (typeof ep?.first_aired === 'string' && ep.first_aired) {
+    const ms = Date.parse(ep.first_aired);
+    if (Number.isFinite(ms)) return ms <= nowMs;
+  }
+  return typeof ep?.air_date === 'string' && ep.air_date.length >= 10 && ep.air_date.slice(0, 10) <= today;
+}
+
+function mergeEpisodeAirTimes(tmdbEpisodes, traktEpisodes) {
+  const byNumber = new Map((traktEpisodes ?? []).filter(x => x?.number !== undefined && x?.first_aired).map(x => [Number(x.number), x.first_aired]));
+  return (tmdbEpisodes ?? []).map(ep => {
+    const firstAired = byNumber.get(Number(ep?.episode_number));
+    return firstAired ? { ...ep, first_aired: firstAired } : ep;
+  });
+}
+
+// Episode after s/e using TMDB's season list (and optional season episodes array), skipping unreleased episodes.
+function episodeAfter(show, s, e, seasonEpisodes = null, today = isoDate(), nowMs = Date.now()) {
+  if (Array.isArray(seasonEpisodes)) {
+    const nextInSeason = seasonEpisodes.find(ep => ep?.episode_number > e && isEpisodeReleased(ep, today, nowMs));
+    if (nextInSeason) return [s, nextInSeason.episode_number];
+  } else {
+    const count = n => show.seasons?.find(x => x.season_number === n)?.episode_count ?? 0;
+    if (e < count(s)) return [s, e + 1];
+  }
+  const nextSeason = show.seasons?.find(x => x.season_number === s + 1 && (x.episode_count ?? 0) > 0 && (!x.air_date || x.air_date.slice(0, 10) <= today));
+  return nextSeason ? [s + 1, 1] : null;
 }
 
 // Trakt items come bare ({title, ids}) or wrapped ({movie}, {show}, {type, movie}). Returns null without a TMDB id.
@@ -636,4 +659,29 @@ function listShareUrl(list, fallbackOwnerSlug = '') {
   return null;
 }
 
-if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
+// Indexes Trakt /calendars/my/shows entries for today by show TMDB id.
+function airingTodayMap(items) {
+  const map = new Map();
+  for (const x of items ?? []) {
+    const id = x?.show?.ids?.tmdb;
+    const ep = x?.episode;
+    if (!id || !ep || ep.season === undefined || ep.number === undefined) continue;
+    const key = Number(id);
+    if (!Number.isInteger(key) || key <= 0) continue;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, {
+        season: ep.season,
+        number: ep.number,
+        title: ep.title ?? '',
+        label: `S${ep.season}E${ep.number}`,
+        count: 1,
+      });
+    } else {
+      existing.count += 1;
+    }
+  }
+  return map;
+}
+
+if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, airingTodayMap, isEpisodeReleased, mergeEpisodeAirTimes, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
