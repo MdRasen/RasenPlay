@@ -130,15 +130,32 @@ fn clear_tokens() {
     }
 }
 
+/// Builds an HTTP client configured with bundled Mozilla roots on Android, where `rustls-platform-verifier`
+/// would otherwise panic because no Java/Kotlin verifier component is loaded.
+#[cfg(target_os = "android")]
+pub fn http_builder() -> reqwest::ClientBuilder {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("valid TLS protocol versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    reqwest::Client::builder().use_preconfigured_tls(tls)
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn http_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+}
+
 impl State {
     pub fn new(library_path: PathBuf, db: Db) -> Self {
         Self {
             // Without a limit, a stalled connection would leave a page or sync waiting forever.
-            http: reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(10))
-                .timeout(Duration::from_secs(30))
-                .build()
-                .unwrap_or_default(),
+            http: http_builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).build().unwrap_or_default(),
             tokens: Mutex::new(None),
             last_write: Mutex::new(Instant::now()),
             history_step: Mutex::new(()),

@@ -540,7 +540,7 @@ fn release_json_from_tag(tag: &str) -> Value {
 }
 
 async fn fetch_latest_release_via_web() -> Result<Option<Value>, String> {
-    let client = reqwest::Client::builder()
+    let client = trakt::http_builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| format!("Could not initialize update client: {e}"))?;

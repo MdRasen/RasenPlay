@@ -34,10 +34,31 @@ node -e '
   }
 '
 
+cat <<'EOF' >> gen/android/app/proguard-rules.pro
+
+-keep class app.rasenplay.desktop.MainActivity { *; }
+-keep class app.rasenplay.desktop.TauriActivity { *; }
+-keep class * extends app.tauri.TauriActivity {
+  public app.tauri.plugin.PluginManager getPluginManager();
+}
+EOF
+
+# Support 16 KB page sizes on Android 15+ devices
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 ${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS:-}"
+export CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 ${CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS:-}"
+
 cargo tauri android build --apk --ci
 mkdir -p "${ROOT_DIR}/dist-android"
 APK_IN=$(find gen/android/app/build/outputs/apk/universal -name "*.apk" | head -n 1)
 APKSIGNER=$(ls "${ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -n 1)
+ZIPALIGN=$(ls "${ANDROID_HOME}"/build-tools/*/zipalign 2>/dev/null | sort -V | tail -n 1 || true)
+
+if [ -n "${ZIPALIGN}" ]; then
+  if ! "${ZIPALIGN}" -f -P 16 4 "${APK_IN}" /tmp/aligned.apk 2>/dev/null; then
+    "${ZIPALIGN}" -f 4 "${APK_IN}" /tmp/aligned.apk
+  fi
+  APK_IN="/tmp/aligned.apk"
+fi
 
 if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
   echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/release.jks

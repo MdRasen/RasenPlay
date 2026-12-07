@@ -98,150 +98,156 @@ class MainActivity : TauriActivity() {
       setSupportMultipleWindows(false)
     }
 
-    val baseClient = try { WebViewCompat.getWebViewClient(webView) } catch (_: Throwable) { null }
-    webView.webViewClient = object : WebViewClient() {
-      override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-        if (request != null && !request.isForMainFrame && isBlockedHost(request.url?.host)) {
-          return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-        }
-        return if (view != null && request != null) {
-          baseClient?.shouldInterceptRequest(view, request) ?: super.shouldInterceptRequest(view, request)
-        } else {
-          super.shouldInterceptRequest(view, request)
+    // wry sets RustWebViewClient and RustWebChromeClient right after onWebViewCreate returns,
+    // so defer wrapping to the UI message queue where both Tauri clients are already attached.
+    webView.post {
+      val baseClient = try { WebViewCompat.getWebViewClient(webView) } catch (_: Throwable) { null }
+      if (baseClient != null) {
+        webView.webViewClient = object : WebViewClient() {
+          override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+            if (request != null && !request.isForMainFrame && isBlockedHost(request.url?.host)) {
+              return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            }
+            return if (view != null && request != null) {
+              baseClient.shouldInterceptRequest(view, request) ?: super.shouldInterceptRequest(view, request)
+            } else {
+              super.shouldInterceptRequest(view, request)
+            }
+          }
+
+          override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+            return if (view != null && request != null) {
+              baseClient.shouldOverrideUrlLoading(view, request)
+            } else {
+              super.shouldOverrideUrlLoading(view, request)
+            }
+          }
+
+          override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            if (view != null && url != null) {
+              baseClient.onPageStarted(view, url, favicon)
+            } else {
+              super.onPageStarted(view, url, favicon)
+            }
+          }
+
+          override fun onPageFinished(view: WebView?, url: String?) {
+            if (view != null && url != null) {
+              baseClient.onPageFinished(view, url)
+            } else {
+              super.onPageFinished(view, url)
+            }
+          }
+
+          override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            if (view != null && url != null) {
+              baseClient.doUpdateVisitedHistory(view, url, isReload)
+            } else {
+              super.doUpdateVisitedHistory(view, url, isReload)
+            }
+          }
+
+          override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+            if (view != null && request != null && error != null) {
+              baseClient.onReceivedError(view, request, error)
+            } else {
+              super.onReceivedError(view, request, error)
+            }
+          }
         }
       }
 
-      override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-        return if (view != null && request != null) {
-          baseClient?.shouldOverrideUrlLoading(view, request) ?: super.shouldOverrideUrlLoading(view, request)
-        } else {
-          super.shouldOverrideUrlLoading(view, request)
+      val baseChrome = try { WebViewCompat.getWebChromeClient(webView) } catch (_: Throwable) { null }
+      webView.webChromeClient = object : WebChromeClient() {
+        override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+          if (view == null) {
+            callback?.onCustomViewHidden()
+            return
+          }
+          if (customView != null) {
+            hideFullscreenView()
+          }
+          customView = view
+          customViewCallback = callback
+          priorOrientation = requestedOrientation
+          requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+          val root = window.decorView as FrameLayout
+          val container = FrameLayout(this@MainActivity).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+          }
+          fullscreenContainer = container
+          root.addView(container, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+          val controller = WindowInsetsControllerCompat(window, window.decorView)
+          controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+          controller.hide(WindowInsetsCompat.Type.systemBars())
         }
-      }
 
-      override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-        if (view != null && url != null) {
-          baseClient?.onPageStarted(view, url, favicon)
-        } else {
-          super.onPageStarted(view, url, favicon)
-        }
-      }
-
-      override fun onPageFinished(view: WebView?, url: String?) {
-        if (view != null && url != null) {
-          baseClient?.onPageFinished(view, url)
-        } else {
-          super.onPageFinished(view, url)
-        }
-      }
-
-      override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-        if (view != null && url != null) {
-          baseClient?.doUpdateVisitedHistory(view, url, isReload)
-        } else {
-          super.doUpdateVisitedHistory(view, url, isReload)
-        }
-      }
-
-      override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-        if (view != null && request != null && error != null) {
-          baseClient?.onReceivedError(view, request, error) ?: super.onReceivedError(view, request, error)
-        } else {
-          super.onReceivedError(view, request, error)
-        }
-      }
-    }
-
-    val baseChrome = try { WebViewCompat.getWebChromeClient(webView) } catch (_: Throwable) { null }
-    webView.webChromeClient = object : WebChromeClient() {
-      override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-        if (view == null) {
-          callback?.onCustomViewHidden()
-          return
-        }
-        if (customView != null) {
+        override fun onHideCustomView() {
           hideFullscreenView()
         }
-        customView = view
-        customViewCallback = callback
-        priorOrientation = requestedOrientation
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        val root = window.decorView as FrameLayout
-        val container = FrameLayout(this@MainActivity).apply {
-          setBackgroundColor(Color.BLACK)
-          addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        override fun onPermissionRequest(request: PermissionRequest?) {
+          if (request != null) baseChrome?.onPermissionRequest(request) ?: super.onPermissionRequest(request)
         }
-        fullscreenContainer = container
-        root.addView(container, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-      }
 
-      override fun onHideCustomView() {
-        hideFullscreenView()
-      }
-
-      override fun onPermissionRequest(request: PermissionRequest?) {
-        if (request != null) baseChrome?.onPermissionRequest(request) ?: super.onPermissionRequest(request)
-      }
-
-      override fun getDefaultVideoPoster(): Bitmap? {
-        return baseChrome?.defaultVideoPoster ?: super.getDefaultVideoPoster()
-      }
-
-      override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-        return if (view != null && url != null && message != null && result != null) {
-          baseChrome?.onJsAlert(view, url, message, result) ?: super.onJsAlert(view, url, message, result)
-        } else {
-          super.onJsAlert(view, url, message, result)
+        override fun getDefaultVideoPoster(): Bitmap? {
+          return baseChrome?.defaultVideoPoster ?: super.getDefaultVideoPoster()
         }
-      }
 
-      override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-        return if (view != null && url != null && message != null && result != null) {
-          baseChrome?.onJsConfirm(view, url, message, result) ?: super.onJsConfirm(view, url, message, result)
-        } else {
-          super.onJsConfirm(view, url, message, result)
+        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+          return if (view != null && url != null && message != null && result != null) {
+            baseChrome?.onJsAlert(view, url, message, result) ?: super.onJsAlert(view, url, message, result)
+          } else {
+            super.onJsAlert(view, url, message, result)
+          }
         }
-      }
 
-      override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
-        return if (view != null && url != null && message != null && defaultValue != null && result != null) {
-          baseChrome?.onJsPrompt(view, url, message, defaultValue, result) ?: super.onJsPrompt(view, url, message, defaultValue, result)
-        } else {
-          super.onJsPrompt(view, url, message, defaultValue, result)
+        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+          return if (view != null && url != null && message != null && result != null) {
+            baseChrome?.onJsConfirm(view, url, message, result) ?: super.onJsConfirm(view, url, message, result)
+          } else {
+            super.onJsConfirm(view, url, message, result)
+          }
         }
-      }
 
-      override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
-        if (origin != null && callback != null) {
-          baseChrome?.onGeolocationPermissionsShowPrompt(origin, callback) ?: super.onGeolocationPermissionsShowPrompt(origin, callback)
+        override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
+          return if (view != null && url != null && message != null && defaultValue != null && result != null) {
+            baseChrome?.onJsPrompt(view, url, message, defaultValue, result) ?: super.onJsPrompt(view, url, message, defaultValue, result)
+          } else {
+            super.onJsPrompt(view, url, message, defaultValue, result)
+          }
         }
-      }
 
-      override fun onShowFileChooser(
-        webView: WebView?,
-        filePathCallback: ValueCallback<Array<android.net.Uri>>?,
-        fileChooserParams: FileChooserParams?
-      ): Boolean {
-        return if (webView != null && filePathCallback != null && fileChooserParams != null) {
-          baseChrome?.onShowFileChooser(webView, filePathCallback, fileChooserParams) ?: super.onShowFileChooser(webView, filePathCallback, fileChooserParams)
-        } else {
-          super.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+        override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
+          if (origin != null && callback != null) {
+            baseChrome?.onGeolocationPermissionsShowPrompt(origin, callback) ?: super.onGeolocationPermissionsShowPrompt(origin, callback)
+          }
         }
-      }
 
-      override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-        return if (consoleMessage != null) {
-          baseChrome?.onConsoleMessage(consoleMessage) ?: super.onConsoleMessage(consoleMessage)
-        } else {
-          super.onConsoleMessage(consoleMessage)
+        override fun onShowFileChooser(
+          webView: WebView?,
+          filePathCallback: ValueCallback<Array<android.net.Uri>>?,
+          fileChooserParams: FileChooserParams?
+        ): Boolean {
+          return if (webView != null && filePathCallback != null && fileChooserParams != null) {
+            baseChrome?.onShowFileChooser(webView, filePathCallback, fileChooserParams) ?: super.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+          } else {
+            super.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+          }
         }
-      }
 
-      override fun onReceivedTitle(view: WebView?, title: String?) {
-        if (view != null && title != null) baseChrome?.onReceivedTitle(view, title) else super.onReceivedTitle(view, title)
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+          return if (consoleMessage != null) {
+            baseChrome?.onConsoleMessage(consoleMessage) ?: super.onConsoleMessage(consoleMessage)
+          } else {
+            super.onConsoleMessage(consoleMessage)
+          }
+        }
+
+        override fun onReceivedTitle(view: WebView?, title: String?) {
+          if (view != null && title != null) baseChrome?.onReceivedTitle(view, title) else super.onReceivedTitle(view, title)
+        }
       }
     }
   }
