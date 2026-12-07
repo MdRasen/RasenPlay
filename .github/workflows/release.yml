@@ -87,11 +87,77 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in tauri.conf.json"
+            exit 1
+          fi
+
+      - name: Check the release keys are set
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          TMDB: ${{ secrets.TMDB }}
+          TRAKT: ${{ secrets.TRAKT }}
+        run: |
+          if [ -z "$TMDB" ] || [ -z "$TRAKT" ]; then
+            echo "::error::Add the TMDB and TRAKT repository secrets."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: android-release
+          cache-on-failure: true
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+
+      - name: Build signed Android APK
+        env:
+          TMDB: ${{ secrets.TMDB || 'ci-placeholder' }}
+          TRAKT: ${{ secrets.TRAKT || 'ci-placeholder' }}
+          TRAKT_REDIRECT_URI: ${{ secrets.TRAKT_REDIRECT_URI || '' }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS || '' }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS || '' }}
+        run: bash ./scripts/build-android.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rasenplay-android
+          path: dist-android/
+          if-no-files-found: error
+          retention-days: 14
+
   # Separate job: only this one can write to the repository, and it never runs the build or sees the keys.
   publish:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [build, build-android]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -100,6 +166,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: rasenplay-windows
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: rasenplay-android
           path: dist
       - name: Create the release
         env:

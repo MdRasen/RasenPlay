@@ -112,28 +112,21 @@ fn tokens_from(v: &Value) -> Option<Tokens> {
     })
 }
 
-// Windows Credential Manager caps a secret at 2560 bytes, so each token gets its own entry.
-pub(crate) fn entry(name: &str) -> Result<keyring_core::Entry, String> {
-    keyring_core::Entry::new("rasenplay", name).map_err(err)
-}
-
 fn load_tokens() -> Option<Tokens> {
-    let access = entry("trakt-access").ok()?.get_password().ok()?;
-    let refresh = entry("trakt-refresh").ok()?.get_password().ok()?;
+    let access = crate::secrets::get("trakt-access")?;
+    let refresh = crate::secrets::get("trakt-refresh")?;
     let (expires_at, access) = access.split_once(' ')?;
     Some(Tokens { access: access.into(), refresh, expires_at: expires_at.parse().ok()? })
 }
 
 fn save_tokens(t: &Tokens) -> Result<(), String> {
-    entry("trakt-refresh")?.set_password(&t.refresh).map_err(err)?;
-    entry("trakt-access")?.set_password(&format!("{} {}", t.expires_at, t.access)).map_err(err)
+    crate::secrets::set("trakt-refresh", &t.refresh)?;
+    crate::secrets::set("trakt-access", &format!("{} {}", t.expires_at, t.access))
 }
 
 fn clear_tokens() {
     for name in ["trakt-access", "trakt-refresh"] {
-        if let Ok(e) = entry(name) {
-            let _ = e.delete_credential();
-        }
+        let _ = crate::secrets::delete(name);
     }
 }
 

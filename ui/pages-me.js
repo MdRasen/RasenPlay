@@ -289,16 +289,16 @@ Object.assign(pages, {
         ${field('Preferred quality', 'Starts playback at this quality when supported.',
           `<select id="quality" aria-label="Preferred quality">${QUALITIES.map(q => `<option value="${q}" ${q === getQuality() ? 'selected' : ''}>${q === 'auto' ? 'Auto' : q}</option>`).join('')}</select>`)}
         ${field('Ad blocking', 'In-player ads and pop-ups are blocked automatically.', '<span class="muted">On</span>')}
-        ${field('Fullscreen', 'Toggle fullscreen with <kbd>F11</kbd> or <kbd>Esc</kbd>.', `<button class="btn fs-btn">${icon('expand')}Toggle fullscreen</button>`)}
+        ${isMobile ? '' : field('Fullscreen', 'Toggle fullscreen with <kbd>F11</kbd> or <kbd>Esc</kbd>.', `<button class="btn fs-btn">${icon('expand')}Toggle fullscreen</button>`)}
       </section>
       <section class="card">
-        <div class="card-head"><h2>Saved on this PC</h2><p class="muted">Local database for faster loading and offline support.</p></div>
+        <div class="card-head"><h2>${isMobile ? 'Saved on this device' : 'Saved on this PC'}</h2><p class="muted">Local database for faster loading and offline support.</p></div>
         ${field('Cache', '<span id="cache-info">Checking…</span>', '<button id="clear-cache" class="btn">Clear cache</button>')}
         ${field('Recently played', 'Local watch list and progress, never sent anywhere.', '<button id="clear-recent" class="btn">Clear list</button>')}
         ${user ? field('Trakt history and ratings', '<span id="history-info">Checking…</span> Local copy for offline stats; signing out deletes it.', '') : ''}
       </section>
       <section class="card">
-        <div class="card-head"><h2>Updates</h2><p class="muted">Check GitHub Releases for newer Windows installers.</p></div>
+        <div class="card-head"><h2>Updates</h2><p class="muted">${isMobile ? 'Check GitHub Releases for newer APK downloads.' : 'Check GitHub Releases for newer Windows installers.'}</p></div>
         ${field('App version', '<span id="update-status">Checking…</span>', '<div class="row-actions" id="update-actions"><button type="button" id="check-update" class="btn">Check for updates</button></div>')}
       </section>
       <section class="card about">

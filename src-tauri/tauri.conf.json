@@ -21,8 +21,8 @@
     "icon": [
       "icons/icon.ico"
     ],
-    "resources": {
-      "extensions/": "extensions/"
+    "android": {
+      "minSdkVersion": 24
     }
   }
 }

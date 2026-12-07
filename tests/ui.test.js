@@ -611,3 +611,11 @@ test('airingTodayMap indexes today calendar shows by TMDB id', () => {
   assert.deepEqual(map.get(1396), { season: 5, number: 14, title: 'Ozymandias', label: 'S5E14', count: 2 });
   assert.equal(airingTodayMap(null).size, 0);
 });
+
+test('isMobileAgent and raceLimit scale server racing safely', () => {
+  const { isMobileAgent, raceLimit } = require('../ui/lib.js');
+  assert.equal(isMobileAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile'), true);
+  assert.equal(isMobileAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), false);
+  assert.equal(raceLimit(true), 2);
+  assert.equal(raceLimit(false), 6);
+});

@@ -126,6 +126,7 @@ How pages work:
 
 ## CI and releases
 
-- `.github/workflows/`: `ci.yml` (format, UI tests, Clippy, Rust tests), `audit.yml` (`cargo audit`), `release.yml` (`v*` tags) and `site.yml` (website dry-run deploy check). `.github/actions/setup` holds the shared Rust, cache, uBlock and key setup.
+- `.github/workflows/`: `ci.yml` (format, UI tests, Clippy, Rust tests), `android.yml` (`RasenPlay-Android.apk` via `scripts/build-android.sh` + `src-tauri/android-overlay/MainActivity.kt`), `audit.yml` (`cargo audit`), `release.yml` (`v*` tags) and `site.yml` (website dry-run deploy check). `.github/actions/setup` holds the shared Rust, cache, uBlock and key setup.
+- Desktop uBOL extension resources live in `src-tauri/tauri.windows.conf.json` so Android APKs exclude desktop WebView2 files, and `src-tauri/src/secrets.rs` uses Windows Credential Manager on Windows and private `0o600` storage on mobile/Unix.
 - CI compiles with placeholder keys. Only `release.yml` uses the real `TMDB`, `TRAKT` and `TRAKT_REDIRECT_URI` secrets.
 - A release tag must match `version` in `src-tauri/tauri.conf.json` (keep `src-tauri/Cargo.toml` in sync). The release workflow publishes `RasenPlay-Setup-x64.exe` and `RasenPlay-Portable-x64.zip` (plus `.sha256` checksums). `check_update` queries GitHub Releases for newer versions, and `install_update` downloads `RasenPlay-Setup-x64.exe`, verifies it against `RasenPlay-Setup-x64.exe.sha256`, spawns the installer, and exits cleanly. See `docs/RELEASING.md` for the full release runbook.

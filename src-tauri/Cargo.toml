@@ -3,6 +3,10 @@ name = "rasenplay"
 version = "0.3.0"
 edition = "2024"
 
+[lib]
+name = "rasenplay_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 keyring-core = "1.0.1"
@@ -14,6 +18,8 @@ sha2 = "0.10"
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tokio = { version = "1.54.1", features = ["sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1.1.0"
 
 [build-dependencies]

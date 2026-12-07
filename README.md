@@ -181,14 +181,15 @@ flowchart LR
   ui --> rust
   deps[Cargo.lock change<br/>or weekly] --> audit[cargo audit]
   site[Change in site/] --> dry[wrangler deploy --dry-run]
-  tag[v* tag] --> build[Build installer + zip<br/>windows] --> release[GitHub release<br/>Installer & Portable ZIP]
+  tag[v* tag] --> build[Build Windows + Android<br/>windows / ubuntu] --> release[GitHub release<br/>Installer, ZIP & Android APK]
 ```
 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | Pushes to `main` and pull requests, except docs and `site/` | `cargo fmt --check` and the UI tests on Linux first, then `cargo clippy --all-targets -- -D warnings` and `cargo test` on Windows |
+| [`android.yml`](.github/workflows/android.yml) | Pushes to `main` and manual runs | Builds a signed `RasenPlay-Android.apk` (`scripts/build-android.sh` + `android-overlay/MainActivity.kt`) on Ubuntu |
 | [`audit.yml`](.github/workflows/audit.yml) | Changes to `Cargo.toml` or `Cargo.lock`, and every Monday | `cargo audit` against the RustSec advisory database |
-| [`release.yml`](.github/workflows/release.yml) | `v*` tags, or by hand | Checks the tag matches the app version, builds the installer and portable zip with the real keys, and publishes them with SHA-256 checksums. A manual run only builds |
+| [`release.yml`](.github/workflows/release.yml) | `v*` tags, or by hand | Checks the tag matches the app version, builds Windows (`RasenPlay-Setup-x64.exe`, `RasenPlay-Portable-x64.zip`) and Android (`RasenPlay-Android.apk`) with the real keys, and publishes them with SHA-256 checksums |
 | [`site.yml`](.github/workflows/site.yml) | Changes in `site/` | `npm ci` and `wrangler deploy --dry-run`, to check the website's config and assets |
 
 CI compiles with placeholder keys, so forks and pull requests need no secrets. Only `release.yml` uses the `TMDB`, `TRAKT` and `TRAKT_REDIRECT_URI` repository secrets.
@@ -198,7 +199,7 @@ CI compiles with placeholder keys, so forks and pull requests need no secrets. O
 1. Set `version` in `src-tauri/tauri.conf.json` (and `src-tauri/Cargo.toml`), then push to `main`.
 2. Push a matching tag, such as `v0.2.0`.
 
-The assets are always named `RasenPlay-Setup-x64.exe` and `RasenPlay-Portable-x64.zip`, so the download links on the website and in this README always point to the latest release. See [docs/RELEASING.md](docs/RELEASING.md) for the full release checklist, required secrets, and troubleshooting.
+The assets are always named `RasenPlay-Setup-x64.exe`, `RasenPlay-Portable-x64.zip`, and `RasenPlay-Android.apk`, so the download links on the website and in this README always point to the latest release. See [docs/RELEASING.md](docs/RELEASING.md) for the full release checklist, required secrets, and troubleshooting.
 
 ### Deploy the website
 

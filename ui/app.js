@@ -1,4 +1,7 @@
 // The player page, then the router and start-up.
+const isMobile = isMobileAgent(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+document.body.classList.toggle('is-mobile', isMobile);
+
 Object.assign(pages, {
   async play(type, id, s, e) {
     if (type !== 'movie' && type !== 'tv') throw new Error('Invalid media type.');
@@ -120,6 +123,7 @@ Object.assign(pages, {
         </div>
         ${user ? `<span class="divider"></span>${btn('mark', 'check', 'Mark watched')}${btn('wl', 'plus', 'Watchlist')}` : ''}
         ${next ? `<a class="btn primary" href="#/play/tv/${id}/${next[0]}/${next[1]}" title="Next episode: S${next[0]} · E${next[1]}"><span class="label">Next</span>${icon('next')}</a>` : ''}
+        <button type="button" class="icon-btn ghost external-play-btn" title="Open in external player / browser" aria-label="Open in external player">${icon('external')}</button>
         <button type="button" class="icon-btn ghost mini-btn" title="Mini-player" aria-label="Mini-player" aria-pressed="false">${icon('mini')}</button>
         <button type="button" class="icon-btn ghost mini-close" title="Close mini-player" aria-label="Close mini-player">${icon('close')}</button>
       </div>
@@ -187,9 +191,13 @@ Object.assign(pages, {
     // and once all report or after RACE_TIMEOUT_MS the player moves to the tallest if it beats the current one.
     // shortcut: players that hide their <video> never report, so they lose the race; pin one from the menu to keep it.
     let stopRace = () => {};
+    playerPage.querySelector('.external-play-btn')?.addEventListener('click', () => {
+      stopRace();
+      invoke('open_server_external', { url: srcFor(current) }).catch(toast);
+    });
     const race = () => {
       stopRace();
-      const targets = raceTargets(sources, current, RACE_MAX_SERVERS);
+      const targets = raceTargets(sources, current, raceLimit(isMobile));
       const targetSet = new Set(targets);
       const frames = sources.map((_, i) => {
         if (i === current) return playerFrame;
