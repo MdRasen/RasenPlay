@@ -7,8 +7,10 @@ mod ratings;
 mod trakt;
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use tauri::{Manager, Theme, Url, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse, window::Color};
+use std::io::Write;
+use tauri::{Emitter, Manager, Theme, Url, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse, window::Color};
 use tauri_plugin_opener::OpenerExt;
 
 const INJECT_PLAYER: &str = r##"
@@ -280,7 +282,6 @@ const EXTERNAL_HOSTS: &[&str] = &[
     "myanimelist.net",
     "mdblist.com",
     "github.com",
-    "justwatch.com",
 ];
 
 const RELEASES_API: &str = "https://api.github.com/repos/MdRasen/RasenPlay/releases/latest";
@@ -289,6 +290,15 @@ const UPDATE_USER_AGENT: &str = concat!("RasenPlay/", env!("CARGO_PKG_VERSION"))
 
 fn is_external_allowed(url: &Url) -> bool {
     url.scheme() == "https" && url.host_str().is_some_and(|h| EXTERNAL_HOSTS.iter().any(|d| h == *d || h.ends_with(&format!(".{d}"))))
+}
+
+#[tauri::command]
+fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let parsed = Url::parse(&url).map_err(|e| e.to_string())?;
+    if !is_external_allowed(&parsed) {
+        return Err("Blocked external link.".into());
+    }
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
 fn is_app_page(url: &Url) -> bool {
@@ -436,16 +446,21 @@ fn is_newer_version(latest: &str, current: &str) -> bool {
 fn build_update_info(release: &Value, current: &str) -> Value {
     let tag = release["tag_name"].as_str().unwrap_or("").trim();
     let html_url = release["html_url"].as_str().filter(|u| u.starts_with("https://")).unwrap_or(RELEASES_PAGE);
-    let download_url = release["assets"]
-        .as_array()
-        .and_then(|assets| {
-            assets.iter().find_map(|a| {
+    let assets = release["assets"].as_array();
+    let find_asset = |pred: &dyn Fn(&str) -> bool| {
+        assets.and_then(|list| {
+            list.iter().find_map(|a| {
                 let name = a["name"].as_str()?;
                 let url = a["browser_download_url"].as_str()?;
-                (name.ends_with(".exe") && url.starts_with("https://")).then_some(url)
+                (pred(name) && url.starts_with("https://")).then_some((name, url))
             })
         })
-        .unwrap_or(html_url);
+    };
+    let exe = find_asset(&|n| n == "RasenPlay-Setup-x64.exe").or_else(|| find_asset(&|n| n.ends_with(".exe")));
+    let sha_name = exe.map(|(n, _)| format!("{n}.sha256"));
+    let sha = sha_name.as_deref().and_then(|target| find_asset(&|n| n == target)).or_else(|| find_asset(&|n| n.ends_with(".exe.sha256")));
+    let download_url = exe.map(|(_, u)| u).unwrap_or(html_url);
+    let sha256_url = sha.map(|(_, u)| u);
     let available = !tag.is_empty() && is_newer_version(tag, current);
     json!({
         "current": current,
@@ -453,8 +468,49 @@ fn build_update_info(release: &Value, current: &str) -> Value {
         "available": available,
         "url": html_url,
         "download_url": download_url,
+        "sha256_url": sha256_url,
         "published_at": release["published_at"].as_str(),
     })
+}
+
+fn is_trusted_github_asset(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw) else { return false };
+    url.scheme() == "https" && url.host_str().is_some_and(|h| h == "github.com" || h.ends_with(".githubusercontent.com"))
+}
+
+fn parse_sha256_digest(text: &str) -> Option<String> {
+    let token = text.split_whitespace().next()?;
+    (token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())).then(|| token.to_ascii_lowercase())
+}
+
+fn finish_sha256(hasher: Sha256) -> String {
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn safe_tag_slug(tag: &str) -> String {
+    let cleaned: String = tag.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').collect();
+    let trimmed = cleaned.trim_start_matches('.');
+    if trimmed.is_empty() || trimmed.contains("..") { "latest".to_string() } else { trimmed.to_string() }
+}
+
+async fn fetch_latest_release(s: &trakt::State) -> Result<Value, String> {
+    let resp = s
+        .http
+        .get(RELEASES_API)
+        .header("User-Agent", UPDATE_USER_AGENT)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Could not check for updates: {e}"))?;
+    let status = resp.status();
+    trakt::log_request("github", "GET", status.as_u16(), "/repos/MdRasen/RasenPlay/releases/latest");
+    if status.as_u16() == 404 {
+        return Ok(json!({}));
+    }
+    if !status.is_success() {
+        return Err(format!("GitHub returned status {}", status.as_u16()));
+    }
+    resp.json::<Value>().await.map_err(|e| format!("Invalid update response: {e}"))
 }
 
 /// Checks GitHub Releases for a newer installer. Cached for 24 hours unless `force` is true.
@@ -465,27 +521,93 @@ async fn check_update(s: tauri::State<'_, trakt::State>, force: Option<bool>) ->
         s.db.forget(CACHE_KEY);
     }
     let current = env!("CARGO_PKG_VERSION");
-    let fetch = async {
-        let resp = s
-            .http
-            .get(RELEASES_API)
-            .header("User-Agent", UPDATE_USER_AGENT)
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .await
-            .map_err(|e| format!("Could not check for updates: {e}"))?;
-        let status = resp.status();
-        trakt::log_request("github", "GET", status.as_u16(), "/repos/MdRasen/RasenPlay/releases/latest");
-        if status.as_u16() == 404 {
-            return Ok(json!({}));
-        }
-        if !status.is_success() {
-            return Err(format!("GitHub returned status {}", status.as_u16()));
-        }
-        resp.json::<Value>().await.map_err(|e| format!("Invalid update response: {e}"))
-    };
-    let release = s.db.through(CACHE_KEY, 86_400, false, fetch).await?;
+    let release = s.db.through(CACHE_KEY, 86_400, false, fetch_latest_release(&s)).await?;
     Ok(build_update_info(&release, current))
+}
+
+/// Downloads the latest Windows installer, verifies it against its SHA-256 checksum asset, launches it, and exits.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle, s: tauri::State<'_, trakt::State>) -> Result<(), String> {
+    if trakt::test_dir().is_some() {
+        return Err("Update install is disabled in RASENPLAY_DATA_DIR test runs.".into());
+    }
+    let release = fetch_latest_release(&s).await?;
+    let info = build_update_info(&release, env!("CARGO_PKG_VERSION"));
+    if !info["available"].as_bool().unwrap_or(false) {
+        return Err("You are already on the latest version.".into());
+    }
+    let tag = info["latest"].as_str().unwrap_or("latest");
+    let exe_url = info["download_url"].as_str().filter(|u| is_trusted_github_asset(u)).ok_or("Missing installer asset.")?;
+    let sha_url = info["sha256_url"].as_str().filter(|u| is_trusted_github_asset(u)).ok_or("Missing SHA-256 checksum asset.")?;
+
+    let _ = app.emit("update-progress", json!({ "stage": "checksum", "downloaded": 0, "total": 0 }));
+    let sha_resp = s
+        .http
+        .get(sha_url)
+        .header("User-Agent", UPDATE_USER_AGENT)
+        .send()
+        .await
+        .map_err(|e| format!("Could not download checksum: {e}"))?;
+    if !sha_resp.status().is_success() {
+        return Err(format!("Checksum download returned status {}", sha_resp.status().as_u16()));
+    }
+    let expected_hash = parse_sha256_digest(&sha_resp.text().await.map_err(|e| format!("Could not read checksum: {e}"))?)
+        .ok_or("Invalid SHA-256 checksum format.")?;
+
+    let mut resp = s
+        .http
+        .get(exe_url)
+        .header("User-Agent", UPDATE_USER_AGENT)
+        .send()
+        .await
+        .map_err(|e| format!("Could not download installer: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Installer download returned status {}", resp.status().as_u16()));
+    }
+    let total = resp.content_length().unwrap_or(0);
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("updates");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let slug = safe_tag_slug(tag);
+    let part_path = dir.join(format!("RasenPlay-Setup-x64-{slug}.exe.part"));
+    let final_path = dir.join(format!("RasenPlay-Setup-x64-{slug}.exe"));
+    let mut file = std::fs::File::create(&part_path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut downloaded: u64 = 0;
+
+    let download_result: Result<(), String> = async {
+        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download interrupted: {e}"))? {
+            file.write_all(&chunk).map_err(|e| e.to_string())?;
+            hasher.update(&chunk);
+            downloaded += chunk.len() as u64;
+            let _ = app.emit("update-progress", json!({ "stage": "downloading", "downloaded": downloaded, "total": total }));
+        }
+        file.flush().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    .await;
+    drop(file);
+    if let Err(e) = download_result {
+        let _ = std::fs::remove_file(&part_path);
+        return Err(e);
+    }
+
+    let _ = app.emit("update-progress", json!({ "stage": "verifying", "downloaded": downloaded, "total": total }));
+    let actual_hash = finish_sha256(hasher);
+    if actual_hash != expected_hash {
+        let _ = std::fs::remove_file(&part_path);
+        return Err("SHA-256 verification failed. The downloaded file was deleted.".into());
+    }
+    let _ = std::fs::remove_file(&final_path);
+    std::fs::rename(&part_path, &final_path).map_err(|e| e.to_string())?;
+
+    let _ = app.emit("update-progress", json!({ "stage": "launching", "downloaded": downloaded, "total": total }));
+    std::process::Command::new(&final_path).spawn().map_err(|e| format!("Could not launch installer: {e}"))?;
+    let exit_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        exit_handle.exit(0);
+    });
+    Ok(())
 }
 
 fn main() {
@@ -543,6 +665,8 @@ fn main() {
             tmdb,
             tmdb_forget,
             check_update,
+            install_update,
+            open_external,
             art,
             trakt::trakt,
             trakt::device_start,
@@ -592,7 +716,6 @@ mod tests {
         assert!(ok("https://letterboxd.com/tmdb/272/"));
         assert!(ok("https://auth.trakt.tv/activate"));
         assert!(ok("https://github.com/MdRasen/RasenPlay/releases"));
-        assert!(ok("https://www.justwatch.com/us/movie/inception"));
         assert!(!ok("http://www.imdb.com/")); // https only
         assert!(!ok("https://evilimdb.com/")); // suffix must be a real subdomain
         assert!(!ok("https://imdb.com.evil.io/"));
@@ -611,13 +734,38 @@ mod tests {
                 "tag_name": "v0.2.0",
                 "html_url": "https://github.com/MdRasen/RasenPlay/releases/tag/v0.2.0",
                 "published_at": "2026-12-08T00:00:00Z",
-                "assets": [{ "name": "RasenPlay-Setup-x64.exe", "browser_download_url": "https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe" }]
+                "assets": [
+                    { "name": "RasenPlay-Setup-x64.exe", "browser_download_url": "https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe" },
+                    { "name": "RasenPlay-Setup-x64.exe.sha256", "browser_download_url": "https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe.sha256" }
+                ]
             }),
             "0.1.0",
         );
         assert_eq!(info["available"], json!(true));
         assert_eq!(info["latest"], json!("v0.2.0"));
         assert_eq!(info["download_url"], json!("https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe"));
+        assert_eq!(
+            info["sha256_url"],
+            json!("https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe.sha256")
+        );
+    }
+
+    #[test]
+    fn sha256_parsing_hashing_and_asset_trust() {
+        assert_eq!(
+            parse_sha256_digest("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  RasenPlay-Setup-x64.exe"),
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_string())
+        );
+        assert_eq!(parse_sha256_digest("short"), None);
+        let mut h = Sha256::new();
+        h.update(b"abc");
+        assert_eq!(finish_sha256(h), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert!(is_trusted_github_asset("https://github.com/MdRasen/RasenPlay/releases/download/v0.2.0/RasenPlay-Setup-x64.exe"));
+        assert!(is_trusted_github_asset("https://objects.githubusercontent.com/github-production-release-asset/123"));
+        assert!(!is_trusted_github_asset("http://github.com/foo"));
+        assert!(!is_trusted_github_asset("https://evil.example.com/setup.exe"));
+        assert_eq!(safe_tag_slug("../v0.2.0"), "v0.2.0");
+        assert_eq!(safe_tag_slug(".."), "latest");
     }
 
     #[test]

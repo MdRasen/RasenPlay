@@ -1,7 +1,7 @@
 // Run: node --test tests/ui.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { rankScore, rankValue, RATING_SOURCES, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, watchProvidersSummary, CATEGORIES, categoryQuery, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb } = require('../ui/lib.js');
+const { rankScore, rankValue, RATING_SOURCES, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb } = require('../ui/lib.js');
 
 test('norm', () => {
   const ids = { trakt: 1, tmdb: 272 };
@@ -282,8 +282,8 @@ test('navFor picks the rail items for a route', () => {
   assert.deepEqual(navFor('discover', 'vibes'), ['discover/vibes', 'discover']);
   assert.deepEqual(navFor('progress'), ['progress', '']);
   assert.deepEqual(navFor('list'), ['lists']);
-  assert.deepEqual(navFor('lists', 'liked'), ['lists/liked', 'lists']);
-  assert.deepEqual(navFor('watchlist'), ['watchlist', 'lists']);
+  assert.deepEqual(navFor('lists', 'shared'), ['lists/shared', 'lists']);
+  assert.deepEqual(navFor('watchlist'), ['watchlist']);
   assert.deepEqual(navFor('history'), ['history']);
   for (const page of ['title', 'play', 'shows', 'movies', 'nope', 'constructor']) assert.deepEqual(navFor(page), []);
 });
@@ -558,19 +558,6 @@ test('homeRowPrefs preserves saved order, visibility, and appends new defaults',
   ]);
 });
 
-test('watchProvidersSummary groups providers and deduplicates rent/buy', () => {
-  assert.equal(watchProvidersSummary(null), null);
-  const res = watchProvidersSummary({
-    link: 'https://www.themoviedb.org/movie/27205/watch',
-    flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }],
-    rent: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/a.jpg' }],
-    buy: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/a.jpg' }, { provider_id: 3, provider_name: 'Google Play', logo_path: '/g.jpg' }],
-  });
-  assert.equal(res.groups.length, 2);
-  assert.deepEqual(res.groups[0], { label: 'Stream', items: [{ id: 8, name: 'Netflix', logo: '/n.jpg' }] });
-  assert.equal(res.groups[1].items.length, 2);
-});
-
 test('CATEGORIES and categoryQuery build valid TMDB discover queries', () => {
   assert.ok(CATEGORIES.length >= 10);
   assert.equal(categoryQuery('bollywood', 'movie', 2).with_original_language, 'hi');
@@ -578,4 +565,17 @@ test('CATEGORIES and categoryQuery build valid TMDB discover queries', () => {
   assert.equal(categoryQuery('action', 'movie').with_genres, '28');
   assert.equal(categoryQuery('action', 'tv').with_genres, '10759');
   assert.equal(categoryQuery('unknown', 'movie').sort_by, 'popularity.desc');
+  assert.equal(formatCategoryTotal([20001, 20001], 'all'), '∞');
+  assert.equal(formatCategoryTotal([20001, 20001], 'hollywood'), '40,000+');
+  assert.equal(formatCategoryTotal([20001, 1000], 'drama'), '21,000+');
+  assert.equal(formatCategoryTotal([20001], 'hollywood'), '20,000+');
+  assert.equal(formatCategoryTotal([4708, 320], 'bangla'), '5,028');
+  assert.equal(formatCategoryTotal([0], 'bangla'), '');
+});
+
+test('listShareUrl builds Trakt share URLs for non-private lists', () => {
+  assert.equal(listShareUrl({ privacy: 'private', ids: { trakt: 1, slug: 'x' } }, 'u'), null);
+  assert.equal(listShareUrl({ privacy: 'link', share_link: 'https://trakt.tv/lists/99', ids: { trakt: 99 } }), 'https://trakt.tv/lists/99');
+  assert.equal(listShareUrl({ privacy: 'link', ids: { trakt: 99, slug: 'my-list' } }, 'md rasen'), 'https://app.trakt.tv/users/md%20rasen/lists/my-list');
+  assert.equal(listShareUrl({ privacy: 'public', ids: { trakt: 42 } }), 'https://app.trakt.tv/lists/42');
 });

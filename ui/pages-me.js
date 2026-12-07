@@ -170,7 +170,7 @@ Object.assign(pages, {
       },
       {
         id: 'lists-mine', title: 'My Lists', more: `#/lists/${listsKind}`, kind: 'list', empty: LIST_KINDS[listsKind].empty,
-        actions: `${segmented('lists-kind', options, listsKind, v => { listsKind = v; route({ soft: true }); }, 'List type')}<button type="button" class="btn" data-create-list>${icon('plus')}New list</button>`,
+        actions: `${options.length > 1 ? segmented('lists-kind', options, listsKind, v => { listsKind = v; route({ soft: true }); }, 'List type') : ''}<button type="button" class="btn" data-create-list>${icon('plus')}New list</button>`,
         load: async () => (await loadLists(listsKind)).map(l => listTile(l, listHref(l, listsKind))).join(''),
       },
     ], app.firstElementChild);
@@ -199,10 +199,21 @@ Object.assign(pages, {
     if (token !== routeToken) return;
     setBarTitle(meta.name);
     const sort = chosenSort(LIST_SORTS);
+    const ownerSlug = own ? (user?.user?.ids?.slug ?? user?.user?.username) : owner;
+    const shareUrl = listShareUrl(meta, ownerSlug);
+    const tools = [
+      shareUrl && '<button type="button" class="btn" id="list-copy-link">Copy link</button>',
+      shareUrl && `<a class="btn" href="${esc(shareUrl)}" target="_blank">Open on Trakt</a>`,
+      own && '<button type="button" class="btn" id="list-edit">Edit</button>',
+      own && '<button type="button" class="btn danger" id="list-delete">Delete</button>',
+    ].filter(Boolean).join('');
     app.innerHTML = `<div class="page"><h1 class="sr-only">${esc(meta.name)}</h1>
       <p class="muted list-meta">${num(meta.item_count)} items${meta.description ? ` · ${esc(meta.description)}` : ''}</p>
-      ${own ? '<div class="page-tools"><button type="button" class="btn" id="list-edit">Edit</button><button type="button" class="btn danger" id="list-delete">Delete</button></div>' : ''}</div>`;
+      ${tools ? `<div class="page-tools">${tools}</div>` : ''}</div>`;
     const into = app.firstElementChild;
+    into.querySelector('#list-copy-link')?.addEventListener('click', () => {
+      navigator.clipboard.writeText(shareUrl).then(() => toast('List link copied'), () => toast('Could not copy link'));
+    });
     if (own) {
       into.querySelector('#list-edit').onclick = () => openListForm(meta);
       into.querySelector('#list-delete').onclick = () => confirmDeleteList(meta);
@@ -245,9 +256,8 @@ Object.assign(pages, {
       <section class="card" id="servers"></section>
       <section class="card" id="ratings"></section>
       <section class="card">
-        <div class="card-head"><h2>Browsing</h2><p class="muted">Personalize your Home page and title details.</p></div>
+        <div class="card-head"><h2>Browsing</h2><p class="muted">Personalize your Home page.</p></div>
         ${field('Home sections', 'Show, hide, or reorder rows on your Home page.', '<button type="button" id="customize-home" class="btn">Customize Home</button>')}
-        ${field('Where to watch', 'Show regional streaming, free, and rental availability on title pages.', `<label class="check"><input type="checkbox" id="show-providers"${getShowProviders() ? ' checked' : ''}><span>Enabled</span></label>`)}
       </section>
       <section class="card">
         <div class="card-head"><h2>Playback</h2><p class="muted">Nothing is marked watched on Trakt until you press Mark watched.</p></div>
@@ -290,17 +300,46 @@ Object.assign(pages, {
     busy($('clear-cache'), async () => { await invoke('cache_clear'); await showCache(); toast('Cache cleared'); });
     busy($('clear-recent'), async () => { await invoke('history_clear'); toast('Recently played cleared'); });
     $('customize-home').onclick = () => openHomeCustomizeDrawer(!!user);
-    $('show-providers').onchange = ev => { setShowProviders(ev.target.checked); toast('Title page setting saved'); };
     const paintUpdate = u => {
       const status = $('update-status');
       const actions = $('update-actions');
       if (!status || !actions) return;
       if (!u) { status.textContent = 'Check for newer versions on GitHub.'; return; }
       status.textContent = u.available ? `Version ${u.latest} is available (installed: v${u.current}).` : u.latest ? `Up to date (v${u.current}).` : `Installed: v${u.current}.`;
-      const dl = actions.querySelector('#download-update');
-      if (u.available && u.download_url) {
-        if (!dl) actions.insertAdjacentHTML('afterbegin', `<a id="download-update" class="btn primary" href="${esc(u.download_url)}" target="_blank">Download ${esc(u.latest)}</a>`);
-      } else dl?.remove();
+      actions.querySelector('#install-update')?.remove();
+      actions.querySelector('#download-update')?.remove();
+      if (!u.available) return;
+      if (u.sha256_url) {
+        actions.insertAdjacentHTML('afterbegin', `<button type="button" id="install-update" class="btn primary">Install ${esc(u.latest)}</button>`);
+        const installBtn = $('install-update');
+        installBtn.onclick = async () => {
+          installBtn.disabled = true;
+          const checkBtn = $('check-update');
+          if (checkBtn) checkBtn.disabled = true;
+          const mb = n => (n / 1048576).toFixed(1);
+          const unlisten = await window.__TAURI__?.event?.listen?.('update-progress', ev => {
+            const p = ev.payload ?? {};
+            if (!status.isConnected) return;
+            if (p.stage === 'checksum') status.textContent = 'Fetching SHA-256 checksum…';
+            else if (p.stage === 'downloading') {
+              const pct = p.total > 0 ? ` ${Math.min(100, Math.round(100 * p.downloaded / p.total))}%` : '';
+              status.textContent = `Downloading${pct} (${mb(p.downloaded)}${p.total > 0 ? ` / ${mb(p.total)}` : ''} MB)…`;
+            } else if (p.stage === 'verifying') status.textContent = 'Verifying SHA-256 checksum…';
+            else if (p.stage === 'launching') status.textContent = 'Verified. Launching installer…';
+          });
+          try {
+            await invoke('install_update');
+          } catch (e) {
+            toast(e);
+            paintUpdate(u);
+          } finally {
+            unlisten?.();
+            if (checkBtn?.isConnected) checkBtn.disabled = false;
+          }
+        };
+      } else if (u.download_url) {
+        actions.insertAdjacentHTML('afterbegin', `<a id="download-update" class="btn primary" href="${esc(u.download_url)}" target="_blank">Download ${esc(u.latest)}</a>`);
+      }
     };
     paintUpdate(updateState);
     if (!updateState) checkAppUpdate(false).then(paintUpdate);
@@ -346,13 +385,11 @@ let hiddenSection = HIDDEN_SECTIONS[0].value;
 // ---------- lists
 const LIST_KINDS = {
   personal: { title: 'My Lists', switch: 'Personal', empty: 'You have no lists yet.' },
-  liked: { title: 'Liked', switch: 'Liked', empty: "You haven't liked any lists yet." },
   shared: { title: 'Shared', switch: 'Shared', empty: 'Nobody has shared a list with you yet.' },
 };
 let listsKind = 'personal';
 const PERSONAL_SORTS = [{ value: '', label: 'Rank' }, { value: 'name', label: 'Name' }, { value: 'updated', label: 'Updated' }, { value: 'created', label: 'Created' }];
 async function loadLists(kind) {
-  if (kind === 'liked') return ((await traktGet('/users/likes/lists?limit=100')) ?? []).map(x => x.list).filter(Boolean);
   return (await traktGet(kind === 'shared' ? '/users/me/lists/collaborations' : '/users/me/lists')) ?? [];
 }
 // Whose address a list lives at depends on how it reached this account.
@@ -395,11 +432,27 @@ function openListForm(list) {
       <label class="form-field"><b>Name</b><input id="list-name" value="${esc(list?.name)}" required autocomplete="off"></label>
       <label class="form-field"><b>Description (optional)</b><textarea id="list-description" rows="3">${esc(list?.description)}</textarea></label>
       <label class="form-field"><b>Privacy</b><select id="list-privacy">${[['private', 'Private'], ['link', 'Anyone with the link'], ['friends', 'Friends'], ['public', 'Public']].map(([v, label]) => `<option value="${v}"${(list?.privacy ?? 'private') === v ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      <div class="list-share" id="list-share" hidden></div>
       <p class="error" id="list-error" hidden></p>
       <div class="card-actions"><button type="submit" class="btn primary">${list ? 'Save list' : 'Create list'}</button></div></form>`,
   });
   const form = d.querySelector('#list-form');
   const error = form.querySelector('#list-error');
+  const shareBox = form.querySelector('#list-share');
+  const privacySelect = form.querySelector('#list-privacy');
+  const paintShare = () => {
+    const privacy = privacySelect.value;
+    const url = list ? listShareUrl({ ...list, privacy }, user?.user?.ids?.slug ?? user?.user?.username) : null;
+    if (!url) { shareBox.hidden = true; shareBox.innerHTML = ''; return; }
+    shareBox.hidden = false;
+    shareBox.innerHTML = `<div class="list-share-row"><code>${esc(url)}</code><button type="button" class="btn" id="drawer-copy-link">Copy link</button></div>
+      ${list?.privacy === 'private' ? '<small class="muted">Save list to activate sharing.</small>' : ''}`;
+    shareBox.querySelector('#drawer-copy-link').onclick = () => {
+      navigator.clipboard.writeText(url).then(() => toast('List link copied'), () => toast('Could not copy link'));
+    };
+  };
+  privacySelect.onchange = paintShare;
+  paintShare();
   const fail = message => { error.textContent = message; error.hidden = false; };
   form.querySelector('#list-name').focus();
   form.onsubmit = async ev => {

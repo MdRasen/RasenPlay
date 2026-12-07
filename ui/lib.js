@@ -293,7 +293,7 @@ function validProgress(p, runtimeMinutes) {
 // The rail items a route highlights, the exact one first. Title and player pages belong to none.
 const RAIL_ITEMS = {
   '': [''], search: ['search'], progress: ['progress', ''], calendar: ['calendar', ''], discover: ['discover'],
-  lists: ['lists'], list: ['lists'], watchlist: ['watchlist', 'lists'], history: ['history'], library: ['library'], settings: ['settings'], hidden: ['settings'], profile: ['profile'],
+  lists: ['lists'], list: ['lists'], watchlist: ['watchlist'], history: ['history'], library: ['library'], settings: ['settings'], hidden: ['settings'], profile: ['profile'],
 };
 function navFor(page, sub) {
   if (page === 'discover' && sub) return sub === 'recommended' ? ['discover/recommended', ''] : [`discover/${sub}`, 'discover'];
@@ -579,27 +579,6 @@ function homeRowPrefs(saved, defaults) {
   return out;
 }
 
-// Groups TMDB watch/providers for one region into Stream, Free, and Rent / Buy.
-function watchProvidersSummary(regionData) {
-  if (!regionData || typeof regionData !== 'object') return null;
-  const dedupe = list => {
-    const seen = new Set();
-    return (list ?? []).filter(p => {
-      const key = p?.provider_id ?? p?.provider_name;
-      if (!p?.provider_name || !key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }).map(p => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path ?? null }));
-  };
-  const groups = [
-    { label: 'Stream', items: dedupe(regionData.flatrate) },
-    { label: 'Free', items: dedupe([...(regionData.free ?? []), ...(regionData.ads ?? [])]) },
-    { label: 'Rent / Buy', items: dedupe([...(regionData.rent ?? []), ...(regionData.buy ?? [])]) },
-  ].filter(g => g.items.length);
-  if (!groups.length) return null;
-  return { link: typeof regionData.link === 'string' && regionData.link.startsWith('https://') ? regionData.link : null, groups };
-}
-
 // Discover Categories: regional cinema, anime, and popular genres backed by TMDB /discover.
 const CATEGORIES = [
   { slug: 'all', label: 'All', about: 'Popular movies and shows across all regions.' },
@@ -631,4 +610,30 @@ function categoryQuery(slug, type, page = 1) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, watchProvidersSummary, CATEGORIES, categoryQuery, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
+// TMDB /discover caps total_results at 20,001 (20,000+) per query; formats 'all' as ∞ and caps display at 40,000+.
+function formatCategoryTotal(totals, slug = '') {
+  if (slug === 'all') return '∞';
+  const TMDB_CAP = 20001;
+  let sum = 0;
+  let capped = false;
+  for (const t of totals) {
+    const n = Number(t) || 0;
+    if (n >= TMDB_CAP) { sum += 20000; capped = true; }
+    else sum += n;
+  }
+  if (sum > 40000 || (sum === 40000 && capped)) return '40,000+';
+  return sum > 0 ? `${sum.toLocaleString()}${capped ? '+' : ''}` : '';
+}
+
+// Builds a Trakt share URL for non-private lists (prefers Trakt's share_link when provided).
+function listShareUrl(list, fallbackOwnerSlug = '') {
+  if (!list || list.privacy === 'private') return null;
+  if (typeof list.share_link === 'string' && list.share_link.startsWith('https://')) return list.share_link;
+  const owner = list.user?.ids?.slug || fallbackOwnerSlug;
+  const slug = list.ids?.slug;
+  if (owner && slug) return `https://app.trakt.tv/users/${encodeURIComponent(owner)}/lists/${encodeURIComponent(slug)}`;
+  if (list.ids?.trakt) return `https://app.trakt.tv/lists/${+list.ids.trakt}`;
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };

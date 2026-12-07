@@ -137,8 +137,6 @@ const getQuality = () => {
   try { return qualityOf(localStorage.getItem('quality')); } catch { return '1080p'; }
 };
 const setQuality = q => { try { localStorage.setItem('quality', qualityOf(q)); } catch {} };
-const getShowProviders = () => { try { return localStorage.getItem('show-providers') !== 'off'; } catch { return true; } };
-const setShowProviders = on => { try { localStorage.setItem('show-providers', on ? 'on' : 'off'); } catch {} };
 const homeRowsKey = scope => `home-rows-${scope}`;
 function getHomeRowsPref(scope) {
   try { return JSON.parse(localStorage.getItem(homeRowsKey(scope))); } catch { return null; }
@@ -154,7 +152,14 @@ const closeMenus = except => document.querySelectorAll('.server-picker, .episode
   p.querySelector('.server-menu, .episode-menu').hidden = true;
   p.querySelector('[aria-haspopup="true"]').setAttribute('aria-expanded', 'false');
 });
-document.addEventListener('click', ev => closeMenus(ev.target.closest('.server-picker, .episode-picker')));
+document.addEventListener('click', ev => {
+  closeMenus(ev.target.closest('.server-picker, .episode-picker'));
+  const ext = ev.target.closest('a[target="_blank"][href]');
+  if (ext && !ext.hasAttribute('data-video') && ext.getAttribute('href')?.startsWith('https://')) {
+    ev.preventDefault();
+    invoke('open_external', { url: ext.getAttribute('href') }).catch(toast);
+  }
+});
 // Clicks inside the video iframe never reach this page; they only show up as focus moving to the iframe.
 window.addEventListener('blur', () => { if (document.activeElement?.tagName === 'IFRAME') closeMenus(); });
 document.addEventListener('keydown', ev => {

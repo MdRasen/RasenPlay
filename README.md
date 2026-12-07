@@ -32,7 +32,7 @@ The player shows a trailer because RasenPlay ships with no video servers.
 
 - **Browse:** trending, releases, anticipated, popular and more charts, plus **Discover → Categories** (Hollywood, Bollywood, South Indian, Bangla Cinema, Anime, Korean, World Cinema, Top Rated, and genres), switching between Media, Shows and Movies, with filters for genre, decade, runtime, rating and more.
 - **Find anything:** press **Ctrl+K** to jump to a page or title, or search movies, shows, people and lists.
-- **See the details:** seasons and episodes, movie collections/franchises, cast and person pages (with TMDB fallback when signed out or Trakt is unavailable), regional Where to Watch (powered by JustWatch, toggleable in Settings), and one More like this row that mixes Nanocrowd's similar titles with Trakt's Related.
+- **See the details:** seasons and episodes, movie collections/franchises, cast and person pages (with TMDB fallback when signed out or Trakt is unavailable), and one More like this row that mixes Nanocrowd's similar titles with Trakt's Related.
 - **Refresh anytime:** refresh metadata on any title or person page without clearing your whole cache.
 - **Customize Home:** show, hide, or reorder sections on your Home page from Home or Settings.
 - **See the ratings:** Nanocrowd's audience rating on every card with no setup. Add your own free [MDBList](https://mdblist.com/preferences/#api) key in Settings for IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and TMDB too, plus the RasenPlay score, the average of them all. Settings shows how many MDBList requests are left today.
@@ -52,7 +52,7 @@ The player shows a trailer because RasenPlay ships with no video servers.
 ## Install
 
 1. Download [`RasenPlay-Setup-x64.exe`](https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe) (or the portable `RasenPlay-Portable-x64.zip`). Each release also lists SHA-256 checksums.
-2. Run the installer (or extract the portable zip). You can also check for updates anytime from **Settings → Updates**.
+2. Run the installer (or extract the portable zip). You can also check for, verify (SHA-256), and install updates directly from **Settings → Updates**.
 
 RasenPlay needs 64-bit Windows 10 or 11. The installer adds Microsoft's WebView2 runtime if it's missing.
 
@@ -65,7 +65,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may warn you. To con
 1. Open **Settings** and choose **Sign in with Trakt**.
 2. Enter the code shown in the app on the Trakt page that opens. The code is copied for you.
 
-You can browse without an account. Signing in adds your library, recommendations and tracking.
+You can browse without an account. Signing in adds your watchlist, lists, recommendations and tracking.
 
 ### Add a video server
 
@@ -181,14 +181,14 @@ flowchart LR
   ui --> rust
   deps[Cargo.lock change<br/>or weekly] --> audit[cargo audit]
   site[Change in site/] --> dry[wrangler deploy --dry-run]
-  tag[v* tag] --> build[Build NSIS installer<br/>windows] --> release[GitHub release<br/>RasenPlay-Setup-x64.exe]
+  tag[v* tag] --> build[Build installer + zip<br/>windows] --> release[GitHub release<br/>Installer & Portable ZIP]
 ```
 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | Pushes to `main` and pull requests, except docs and `site/` | `cargo fmt --check` and the UI tests on Linux first, then `cargo clippy --all-targets -- -D warnings` and `cargo test` on Windows |
 | [`audit.yml`](.github/workflows/audit.yml) | Changes to `Cargo.toml` or `Cargo.lock`, and every Monday | `cargo audit` against the RustSec advisory database |
-| [`release.yml`](.github/workflows/release.yml) | `v*` tags, or by hand | Checks the tag matches the app version, builds the installer with the real keys and publishes it with its SHA-256 checksum. A manual run only builds |
+| [`release.yml`](.github/workflows/release.yml) | `v*` tags, or by hand | Checks the tag matches the app version, builds the installer and portable zip with the real keys, and publishes them with SHA-256 checksums. A manual run only builds |
 | [`site.yml`](.github/workflows/site.yml) | Changes in `site/` | `npm ci` and `wrangler deploy --dry-run`, to check the website's config and assets |
 
 CI compiles with placeholder keys, so forks and pull requests need no secrets. Only `release.yml` uses the `TMDB`, `TRAKT` and `TRAKT_REDIRECT_URI` repository secrets.
@@ -198,7 +198,7 @@ CI compiles with placeholder keys, so forks and pull requests need no secrets. O
 1. Set `version` in `src-tauri/tauri.conf.json` (and `src-tauri/Cargo.toml`), then push to `main`.
 2. Push a matching tag, such as `v0.2.0`.
 
-The installer is always named `RasenPlay-Setup-x64.exe`, so the download links on the website and in this README always point to the latest release. See [docs/RELEASING.md](docs/RELEASING.md) for the full release checklist, required secrets, and troubleshooting.
+The assets are always named `RasenPlay-Setup-x64.exe` and `RasenPlay-Portable-x64.zip`, so the download links on the website and in this README always point to the latest release. See [docs/RELEASING.md](docs/RELEASING.md) for the full release checklist, required secrets, and troubleshooting.
 
 ### Deploy the website
 

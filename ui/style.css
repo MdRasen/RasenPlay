@@ -492,6 +492,9 @@ dialog[open]::backdrop { opacity: 1; }
 .list-picker .btn small { margin-left: auto; font-weight: 400; }
 .list-picker .filter-field { border: 0; padding: 4px 0; }
 .list-picker input[type="datetime-local"] { width: 100%; margin-top: 6px; }
+.list-share { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.list-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.list-share-row code { flex: 1; min-width: 0; background: none; padding: 0; overflow-wrap: anywhere; }
 .episode-still { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: var(--radius); margin-bottom: 8px; }
 .episode-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 
@@ -806,18 +809,6 @@ a.title-rating.main:hover { border-color: var(--accent-hover); }
   .stat-columns { gap: 2px; }
   .stat-bar { grid-template-columns: minmax(0, 80px) 1fr auto; }
 }
-
-/* Where to watch (TMDB providers) */
-.watch-providers { width: 100%; max-width: 60ch; margin-top: 18px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.watch-providers-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; }
-.watch-providers-head a { font-size: 12px; text-decoration: none; }
-.watch-providers-head a:hover { color: var(--text); text-decoration: underline; }
-.watch-providers-groups { display: flex; flex-direction: column; gap: 8px; }
-.provider-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
-.provider-group > span { min-width: 68px; font-weight: 600; }
-.provider-list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.provider-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 500; overflow-wrap: break-word; }
-.provider-chip img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex: none; }
 
 /* Home row customization */
 .home-customize { display: flex; justify-content: center; margin-top: 24px; }

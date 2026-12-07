@@ -139,7 +139,7 @@ async function showTitle(type, id, season = null) {
   const tt = traktType(type);
   const none = e => { console.warn('Trakt lookup failed', e); return null; };
   const [d, t] = await Promise.all([
-    tmdb(`/${type}/${id}`, { append_to_response: 'external_ids,videos,credits,watch/providers' }),
+    tmdb(`/${type}/${id}`, { append_to_response: 'external_ids,videos,credits' }),
     traktGet(`/search/tmdb/${id}?type=${tt}`).then(r => {
       const found = r[0]?.[tt];
       return found ? traktGet(`/${tt}s/${found.ids.trakt}?extended=full`) : null;
@@ -173,14 +173,6 @@ async function showTitle(type, id, season = null) {
   const line = [yearOf(d), length, type === 'tv' && (t?.aired_episodes ?? d.number_of_episodes) && `${t?.aired_episodes ?? d.number_of_episodes} episodes`, t?.certification, statusText(t?.genres?.[0] ?? d.genres?.[0]?.name), airing && !/^released$/i.test(airing) && statusText(airing)].filter(Boolean);
   const canPlay = playHref(type, id);
   const tagline = t?.tagline ?? d.tagline;
-  const region = REGION();
-  const providerResults = d['watch/providers']?.results ?? {};
-  const providerRegion = providerResults[region] ? region : 'US';
-  const providers = getShowProviders() ? watchProvidersSummary(providerResults[providerRegion]) : null;
-  const providersHtml = providers ? `<section class="watch-providers" aria-label="Where to watch">
-    <div class="watch-providers-head"><b>Where to watch (${esc(providerRegion)})</b>${providers.link ? `<a href="${esc(providers.link)}" target="_blank" class="muted">JustWatch</a>` : ''}</div>
-    <div class="watch-providers-groups">${providers.groups.map(g => `<div class="provider-group"><span class="muted">${esc(g.label)}</span>
-      <div class="provider-list">${g.items.slice(0, 6).map(p => `<span class="provider-chip">${p.logo ? `<img src="${IMG}w45${esc(p.logo)}" alt="" width="20" height="20" loading="lazy" decoding="async">` : ''}<span>${esc(p.name)}</span></span>`).join('')}</div></div>`).join('')}</div></section>` : '';
 
   app.innerHTML = `<section class="summary">
     <div class="summary-inner">
@@ -203,7 +195,6 @@ async function showTitle(type, id, season = null) {
           ${user ? `<button type="button" class="action-btn" id="favorite" title="Favorite" aria-label="Favorite" aria-pressed="false">${icon('heart')}</button>
             <button type="button" class="action-btn" id="more-actions" title="More" aria-label="More actions">${icon('more')}</button>` : ''}
         </div>
-        ${providersHtml}
       </div>
       <aside class="title-side" id="vibes" hidden></aside>
     </div></section>

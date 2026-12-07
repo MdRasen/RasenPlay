@@ -331,7 +331,7 @@ async function categoriesPage(into, term) {
   const cat = CATEGORIES.find(c => c.slug === term) ?? CATEGORIES[0];
   into.innerHTML = `<div class="vibes-hero"><p class="muted">Browse by region, industry, anime, or genre.</p>
     <div class="vibes-pills categories-pills">${CATEGORIES.map(c => `<a class="vibe-pill${c.slug === cat.slug ? ' on' : ''}" href="#/discover/categories/${c.slug}">${esc(c.label)}</a>`).join('')}</div></div>
-    <div class="row-head"><div class="row-heading"><h2 id="category-heading">${esc(cat.label)}</h2><small class="muted">${esc(cat.about)}</small></div></div>`;
+    <div class="row-head"><div class="row-heading"><h2 id="category-heading">${esc(cat.label)}${cat.slug === 'all' ? ' <span class="muted">(∞)</span>' : ''}</h2><small class="muted">${esc(cat.about)}</small></div></div>`;
   const heading = into.querySelector('#category-heading');
   const mode = getMode();
   const fetchSide = async (type, page) => {
@@ -347,12 +347,13 @@ async function categoriesPage(into, term) {
     load: async page => {
       if (mode === 'movie' || mode === 'show') {
         const res = await fetchSide(mode === 'movie' ? 'movie' : 'tv', page);
-        if (page === 1 && heading?.isConnected && res.total > 0) heading.innerHTML = `${esc(cat.label)} <span class="muted">(${num(res.total)})</span>`;
+        const count = page === 1 ? formatCategoryTotal([res.total], cat.slug) : '';
+        if (count && heading?.isConnected) heading.innerHTML = `${esc(cat.label)} <span class="muted">(${esc(count)})</span>`;
         return res.items;
       }
       const [movies, shows] = await Promise.all([fetchSide('movie', page), fetchSide('tv', page)]);
-      const total = movies.total + shows.total;
-      if (page === 1 && heading?.isConnected && total > 0) heading.innerHTML = `${esc(cat.label)} <span class="muted">(${num(total)})</span>`;
+      const count = page === 1 ? formatCategoryTotal([movies.total, shows.total], cat.slug) : '';
+      if (count && heading?.isConnected) heading.innerHTML = `${esc(cat.label)} <span class="muted">(${esc(count)})</span>`;
       return interleave(movies.items, shows.items);
     },
     card: it => posterCard(it, { titled: true }),
