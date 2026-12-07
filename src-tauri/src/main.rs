@@ -493,6 +493,53 @@ fn safe_tag_slug(tag: &str) -> String {
     if trimmed.is_empty() || trimmed.contains("..") { "latest".to_string() } else { trimmed.to_string() }
 }
 
+fn release_tag_from_location(location: &str) -> Option<String> {
+    let base = Url::parse("https://github.com/").ok()?;
+    let url = base.join(location.trim()).ok()?;
+    if url.scheme() != "https" || url.host_str() != Some("github.com") {
+        return None;
+    }
+    let (_, raw_tag) = url.path().split_once("/releases/tag/")?;
+    let tag = raw_tag.trim().trim_matches('/');
+    (!tag.is_empty() && !tag.contains('/') && !tag.contains("..")).then(|| tag.to_string())
+}
+
+fn release_json_from_tag(tag: &str) -> Value {
+    json!({
+        "tag_name": tag,
+        "html_url": format!("{RELEASES_PAGE}/tag/{tag}"),
+        "assets": [
+            { "name": "RasenPlay-Setup-x64.exe", "browser_download_url": format!("{RELEASES_PAGE}/download/{tag}/RasenPlay-Setup-x64.exe") },
+            { "name": "RasenPlay-Setup-x64.exe.sha256", "browser_download_url": format!("{RELEASES_PAGE}/download/{tag}/RasenPlay-Setup-x64.exe.sha256") }
+        ]
+    })
+}
+
+async fn fetch_latest_release_via_web() -> Result<Option<Value>, String> {
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| format!("Could not initialize update client: {e}"))?;
+    let resp = client
+        .head(format!("{RELEASES_PAGE}/latest"))
+        .header("User-Agent", UPDATE_USER_AGENT)
+        .send()
+        .await
+        .map_err(|e| format!("Could not check GitHub releases page: {e}"))?;
+    let status = resp.status();
+    trakt::log_request("github-web", "HEAD", status.as_u16(), "/MdRasen/RasenPlay/releases/latest");
+    if status.is_redirection() {
+        let Some(loc) = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()) else {
+            return Ok(None);
+        };
+        return Ok(release_tag_from_location(loc).map(|t| release_json_from_tag(&t)));
+    }
+    if status.as_u16() == 404 {
+        return Ok(None);
+    }
+    Err(format!("GitHub releases page returned status {}", status.as_u16()))
+}
+
 async fn fetch_latest_release(s: &trakt::State) -> Result<Value, String> {
     let resp = s
         .http
@@ -506,6 +553,14 @@ async fn fetch_latest_release(s: &trakt::State) -> Result<Value, String> {
     trakt::log_request("github", "GET", status.as_u16(), "/repos/MdRasen/RasenPlay/releases/latest");
     if status.as_u16() == 404 {
         return Ok(json!({}));
+    }
+    if matches!(status.as_u16(), 403 | 429 | 500..=599) {
+        if let Ok(Some(web_release)) = fetch_latest_release_via_web().await {
+            return Ok(web_release);
+        }
+        if status.as_u16() == 403 {
+            return Err("GitHub returned status 403 (API rate-limited, or repository is private).".into());
+        }
     }
     if !status.is_success() {
         return Err(format!("GitHub returned status {}", status.as_u16()));
@@ -766,6 +821,14 @@ mod tests {
         assert!(!is_trusted_github_asset("https://evil.example.com/setup.exe"));
         assert_eq!(safe_tag_slug("../v0.2.0"), "v0.2.0");
         assert_eq!(safe_tag_slug(".."), "latest");
+        assert_eq!(release_tag_from_location("https://github.com/MdRasen/RasenPlay/releases/tag/v0.2.0"), Some("v0.2.0".to_string()));
+        assert_eq!(release_tag_from_location("/MdRasen/RasenPlay/releases/tag/v0.2.0"), Some("v0.2.0".to_string()));
+        assert_eq!(release_tag_from_location("https://evil.example.com/MdRasen/RasenPlay/releases/tag/v0.2.0"), None);
+        assert_eq!(release_tag_from_location("https://github.com/MdRasen/RasenPlay/releases/tag/v0.2.0/extra"), None);
+        let fallback_info = build_update_info(&release_json_from_tag("v0.2.0"), "0.1.0");
+        assert_eq!(fallback_info["available"], json!(true));
+        assert_eq!(fallback_info["latest"], json!("v0.2.0"));
+        assert!(fallback_info["sha256_url"].as_str().is_some_and(is_trusted_github_asset));
     }
 
     #[test]
