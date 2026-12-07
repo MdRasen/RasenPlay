@@ -49,7 +49,7 @@ function getSources() {
   } catch { return []; }
 }
 function getServer(count) {
-  try { return Math.min(+localStorage.getItem('server') || 0, count - 1); } catch { return 0; }
+  try { return Math.max(0, Math.min(+localStorage.getItem('server') || 0, count - 1)); } catch { return 0; }
 }
 function getMode() {
   try { return modeOf(localStorage.getItem('mode')); } catch { return 'media'; }
@@ -220,7 +220,7 @@ function runHistorySync() {
     }
   })().catch(console.warn).finally(() => { historyRun = null; });
 }
-const historyProgressText = p => p.complete ? '' : `Copying your Trakt history to this PC: ${num(p.synced)}${p.total ? ` of ${num(p.total)}` : ''} plays so far.`;
+const historyProgressText = p => p.complete ? '' : `Syncing Trakt history: ${num(p.synced)}${p.total ? ` of ${num(p.total)}` : ''} plays.`;
 
 async function refreshUser() {
   user = await invoke('status');
@@ -250,7 +250,7 @@ async function syncInBackground() {
 }
 
 function avatar(size) {
-  return avatarUrl ? `<img class="avatar ${size}" src="${avatarUrl}" alt="">`
+  return avatarUrl ? `<img class="avatar ${size}" src="${avatarUrl}" alt="" decoding="async">`
     : `<span class="avatar ${size}" aria-hidden="true">${esc((user?.user?.username ?? '?')[0].toUpperCase())}</span>`;
 }
 

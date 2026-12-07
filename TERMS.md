@@ -35,8 +35,8 @@ RasenPlay is provided "as is", without warranty of any kind. To the fullest exte
 
 ## Changes
 
-These terms may be updated. The current version is always in the [project repository](https://github.com/rasenplay/rasenplay), and continuing to use RasenPlay means you accept it.
+These terms may be updated. The current version is always in the [project repository](https://github.com/MdRasen/RasenPlay), and continuing to use RasenPlay means you accept it.
 
 ## Contact
 
-Questions and copyright concerns about this project can be raised through [GitHub Issues](https://github.com/rasenplay/rasenplay/issues).
+Questions and copyright concerns about this project can be raised through [GitHub Issues](https://github.com/MdRasen/RasenPlay/issues).

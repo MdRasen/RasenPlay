@@ -162,7 +162,7 @@ Object.assign(pages, {
   },
 
   async search(q) {
-    const query = decodeURIComponent(q ?? '');
+    const query = safeDecode(q);
     if (traversing || !query || !searchBox.value) searchBox.value = query; // otherwise it holds what's being typed right now
     const mode = getSearchMode();
     searchBox.placeholder = SEARCH_PLACEHOLDERS[mode];

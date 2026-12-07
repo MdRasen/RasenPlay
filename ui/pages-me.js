@@ -246,16 +246,16 @@ Object.assign(pages, {
       <section class="card" id="ratings"></section>
       <section class="card">
         <div class="card-head"><h2>Playback</h2><p class="muted">Nothing is marked watched on Trakt until you press Mark watched.</p></div>
-        ${field('Preferred quality', 'The player starts at this quality when the server supports it. Default: 1080p.',
+        ${field('Preferred quality', 'Starts playback at this quality when supported.',
           `<select id="quality" aria-label="Preferred quality">${QUALITIES.map(q => `<option value="${q}" ${q === getQuality() ? 'selected' : ''}>${q === 'auto' ? 'Auto' : q}</option>`).join('')}</select>`)}
-        ${field('Ad blocking', 'Ads and pop-ups inside embedded players are blocked by the bundled filter lists; new windows are denied.', '<span class="muted">On</span>')}
-        ${field('Fullscreen', 'Fill the whole screen. Shortcut: <kbd>F11</kbd>, and <kbd>Esc</kbd> to leave.', `<button class="btn fs-btn">${icon('expand')}Toggle fullscreen</button>`)}
+        ${field('Ad blocking', 'In-player ads and pop-ups are blocked automatically.', '<span class="muted">On</span>')}
+        ${field('Fullscreen', 'Toggle fullscreen with <kbd>F11</kbd> or <kbd>Esc</kbd>.', `<button class="btn fs-btn">${icon('expand')}Toggle fullscreen</button>`)}
       </section>
       <section class="card">
-        <div class="card-head"><h2>Saved on this PC</h2><p class="muted">Pages load faster and work offline from a local database.</p></div>
+        <div class="card-head"><h2>Saved on this PC</h2><p class="muted">Local database for faster loading and offline support.</p></div>
         ${field('Cache', '<span id="cache-info">Checking…</span>', '<button id="clear-cache" class="btn">Clear cache</button>')}
-        ${field('Recently played', 'Your local list and progress, separate from Trakt and never sent anywhere.', '<button id="clear-recent" class="btn">Clear list</button>')}
-        ${user ? field('Trakt history and ratings', '<span id="history-info">Checking…</span> A copy kept here so your stats work offline. Signing out deletes it.', '') : ''}
+        ${field('Recently played', 'Local watch list and progress, never sent anywhere.', '<button id="clear-recent" class="btn">Clear list</button>')}
+        ${user ? field('Trakt history and ratings', '<span id="history-info">Checking…</span> Local copy for offline stats; signing out deletes it.', '') : ''}
       </section>
       <section class="card about">
         <div class="card-head"><h2>About</h2></div>
@@ -582,7 +582,7 @@ function renderServers(card, editing = null) {
       <div class="card-actions">${list.length ? '<button type="button" id="server-cancel" class="btn">Cancel</button>' : ''}<button type="submit" class="btn primary">${saved ? 'Save server' : 'Add server'}</button></div>
     </form>`}
     <details class="server-text"><summary>Edit as text</summary>
-      <p class="muted">One per line: <code>Name | movie URL | TV URL | note | #rrggbb</code>. Handy for backups and adding several at once.</p>
+      <p class="muted">One per line: <code>Name | movie URL | TV URL | note | #rrggbb</code></p>
       <textarea id="sources" aria-label="Video servers as text" spellcheck="false" rows="6">${esc(formatSources(list))}</textarea>
       <div class="card-actions"><button type="button" id="copy-sources" class="btn">Copy text</button><button type="button" id="save-sources" class="btn">Save text</button></div></details>`;
 

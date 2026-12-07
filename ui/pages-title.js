@@ -177,7 +177,7 @@ async function showTitle(type, id, season = null) {
   app.innerHTML = `<section class="summary">
     <div class="summary-inner">
       <div class="hero-poster">${trailerLink ? `<a ${trailerLink} aria-label="Watch the trailer">` : '<div>'}
-        ${d.poster_path ? `<img class="summary-poster" src="${IMG}w500${esc(d.poster_path)}" alt="">` : `<div class="summary-poster no-poster">${esc(name)}</div>`}${trailerLink ? '</a>' : '</div>'}
+        ${d.poster_path ? `<img class="summary-poster" src="${IMG}w500${esc(d.poster_path)}" alt="" decoding="async">` : `<div class="summary-poster no-poster">${esc(name)}</div>`}${trailerLink ? '</a>' : '</div>'}
         ${status ? `<i class="status-tag">${esc(status)}</i>` : ''}</div>
       <div class="summary-info">
         <h1>${esc(name)}</h1>
@@ -300,14 +300,18 @@ async function seasonRail({ d, id, t, into, season, next }) {
     const eps = progress?.seasons?.find(x => x.number === n)?.episodes ?? [];
     const isWatched = e => eps.some(x => x.number === e && x.completed);
     const track = document.getElementById('episodes');
-    track.innerHTML = (data.episodes ?? []).map(e => `<div class="media-card landscape-card episode-card${isWatched(e.episode_number) ? ' is-watched' : ''}">
-      <button type="button" class="episode-open" data-episode="${e.episode_number}" aria-label="Episode ${e.episode_number}: ${esc(e.name)}">
-        <div class="art${e.still_path ? ' has-art' : ''}"${e.still_path ? ` style="background-image:url('${IMG}w500${esc(e.still_path)}')"` : ''}><span class="cover-title">${esc(e.name)}</span>${isWatched(e.episode_number) ? '<i class="status-tag">Watched</i>' : ''}</div>
-        <b>${e.episode_number}. ${esc(e.name)}</b><small class="muted">${esc(shortDate(e.air_date) || 'TBA')}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</small></button></div>`).join('');
+    track.innerHTML = (data.episodes ?? []).map(e => {
+      const epTitle = e.name || `Episode ${e.episode_number}`;
+      return `<div class="media-card landscape-card episode-card${isWatched(e.episode_number) ? ' is-watched' : ''}">
+      <button type="button" class="episode-open" data-episode="${e.episode_number}" aria-label="Episode ${e.episode_number}: ${esc(epTitle)}">
+        <div class="art${e.still_path ? ' has-art' : ''}"${e.still_path ? ` style="background-image:url('${IMG}w500${esc(e.still_path)}')"` : ''}><span class="cover-title">${esc(epTitle)}</span>${isWatched(e.episode_number) ? '<i class="status-tag">Watched</i>' : ''}</div>
+        <b>${e.episode_number}. ${esc(epTitle)}</b><small class="muted">${esc(shortDate(e.air_date) || 'TBA')}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</small></button></div>`;
+    }).join('');
     track.onclick = ev => {
       const open = ev.target.closest('[data-episode]');
       if (!open) return;
-      const e = data.episodes.find(x => x.episode_number === +open.dataset.episode);
+      const e = (data.episodes ?? []).find(x => x.episode_number === +open.dataset.episode);
+      if (!e) return;
       episodeDrawer({ id, season: n, e, watched: isWatched(e.episode_number), name: d.name ?? d.title, onChange: () => route({ soft: true }) });
     };
     // Opens on the next episode to watch.
@@ -328,13 +332,14 @@ async function seasonRail({ d, id, t, into, season, next }) {
 }
 
 function episodeDrawer({ id, season, e, watched, name, onChange }) {
+  const epTitle = e.name || `Episode ${e.episode_number}`;
   const d = drawer({
-    title: e.name,
-    body: `${e.still_path ? `<img class="episode-still" src="${IMG}w780${esc(e.still_path)}" alt="">` : ''}
+    title: epTitle,
+    body: `${e.still_path ? `<img class="episode-still" src="${IMG}w780${esc(e.still_path)}" alt="" decoding="async">` : ''}
       <p class="muted">${esc(name)} · S${season}E${e.episode_number}${e.air_date ? ` · ${esc(shortDate(e.air_date))}` : ''}${e.runtime ? ` · ${runtimeText(e.runtime)}` : ''}</p>
       <div class="episode-actions"><a class="btn primary" href="#/play/tv/${id}/${season}/${e.episode_number}" data-close>${icon('play')}Play</a>
         ${user ? `<button type="button" class="btn${watched ? ' on' : ''}" id="episode-watch">${icon('check')}${watched ? 'Watched' : 'Mark watched'}</button>` : ''}</div>
-      <p class="overview">${esc(e.overview)}</p>`,
+      ${e.overview ? `<p class="overview">${esc(e.overview)}</p>` : ''}`,
   });
   d.querySelector('a[data-close]').addEventListener('click', () => d.close());
   if (!user) return;
@@ -364,7 +369,7 @@ async function showPerson(id) {
   const died = p?.death ?? photo?.deathday;
   const facts = [born && `Born ${shortDate(born)}, ${born.slice(0, 4)}`, died && `Died ${shortDate(died)}, ${died.slice(0, 4)}`, p?.birthplace ?? photo?.place_of_birth].filter(Boolean);
   app.innerHTML = `<section class="summary"><div class="summary-inner">
-      <div class="hero-poster">${photo?.profile_path ? `<img class="summary-poster" src="${IMG}w500${esc(photo.profile_path)}" alt="">` : `<div class="summary-poster no-poster">${icon('user')}</div>`}</div>
+      <div class="hero-poster">${photo?.profile_path ? `<img class="summary-poster" src="${IMG}w500${esc(photo.profile_path)}" alt="" decoding="async">` : `<div class="summary-poster no-poster">${icon('user')}</div>`}</div>
       <div class="summary-info"><h1>${esc(name)}</h1><p class="meta-line muted">${esc(facts.join(' • '))}</p><p class="overview">${esc(p?.biography ?? photo?.biography ?? '')}</p></div>
     </div></section><div class="page title-rows" id="person-rows"></div>`;
   const credits = (kind, type) => ({

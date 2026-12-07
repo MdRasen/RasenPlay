@@ -8,6 +8,9 @@ const RACE_MAX_SERVERS = 6;
 const RACE_TIMEOUT_MS = 12000;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function safeDecode(s) {
+  try { return decodeURIComponent(s ?? ''); } catch { return String(s ?? ''); }
+}
 
 // One source per line: "Name | movie URL | TV URL | optional note | optional #rrggbb accent".
 // The note and accent belong to that server only, so every server keeps its own design.
@@ -148,18 +151,6 @@ function normTmdb(x, fallbackType) {
 }
 
 // YYYY-MM-DD in the person's own timezone, as calendars take it.
-
-// Normalizes a TMDB movie/TV object (or multi-search item with media_type) into RasenPlay's card shape.
-function normTmdb(x, fallbackType) {
-  if (!x?.id) return null;
-  const mt = x.media_type ?? (x.name !== undefined && x.title === undefined ? 'tv' : fallbackType);
-  if (mt !== 'movie' && mt !== 'tv') return null;
-  const title = mt === 'tv' ? x.name : x.title;
-  if (!title) return null;
-  const released = mt === 'tv' ? x.first_air_date : x.release_date;
-  const year = released ? Number(released.slice(0, 4)) || undefined : undefined;
-  return { type: mt, id: x.id, title, ...(year ? { year } : {}), ...(released ? { released } : {}) };
-}
 const isoDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // A date with no time (a movie's release) means that calendar day everywhere, so it mustn't shift with the timezone.
 const shortDate = s => !s ? '' : new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(s.length === 10 ? { timeZone: 'UTC' } : {}) });
@@ -556,4 +547,4 @@ function mergeSimilar(lists, self) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
+if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };

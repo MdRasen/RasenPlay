@@ -33,6 +33,7 @@ node --test --test-name-pattern=episodeAfter tests/ui.test.js # one UI test
 - `ui/` is embedded in the binary at compile time and there is no dev server, so UI edits only appear after a rebuild.
 - `cargo build` fails with `Access is denied` on `rasenplay.exe` while the app is open. Close it first, or the old build keeps running.
 - `ui/app.js` needs `window.__TAURI__`, so opening `ui/index.html` in a plain browser fails unless that object is mocked.
+- `ui/` is tested against `ui/lib.js` in `tests/ui.test.js` (`safeDecode`, `normTmdb`, rating helpers, filter builders, and server template checks).
 - A process started from inside the Claude desktop app can see its own sandboxed copy of app data under `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\app.rasenplay.desktop`. It can differ from the real `%LOCALAPPDATA%\app.rasenplay.desktop`, so check which one you are reading.
 
 ## Architecture
@@ -127,4 +128,4 @@ How pages work:
 
 - `.github/workflows/`: `ci.yml` (format, UI tests, Clippy, Rust tests), `audit.yml` (`cargo audit`), `release.yml` (`v*` tags) and `site.yml` (website dry-run deploy check). `.github/actions/setup` holds the shared Rust, cache, uBlock and key setup.
 - CI compiles with placeholder keys. Only `release.yml` uses the real `TMDB`, `TRAKT` and `TRAKT_REDIRECT_URI` secrets.
-- A release tag must match `version` in `src-tauri/tauri.conf.json`. The installer is published as `RasenPlay-Setup-x64.exe`, and the website and README link to that fixed name through `releases/latest/download/`.
+- A release tag must match `version` in `src-tauri/tauri.conf.json` (keep `src-tauri/Cargo.toml` in sync). The installer is published as `RasenPlay-Setup-x64.exe`, and the website and README link to that fixed name through `releases/latest/download/`. See `docs/RELEASING.md` for the full release runbook.

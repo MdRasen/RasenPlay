@@ -14,10 +14,10 @@ Object.assign(pages, {
       const what = type === 'tv' && name ? `${name}, S${s}E${e}` : name;
       setBarTitle('Play');
       app.innerHTML = `<div class="page"><section class="no-server">
-        ${d?.poster_path ? `<img class="no-server-poster" src="${IMG}w342${esc(d.poster_path)}" alt="">` : ''}
+        ${d?.poster_path ? `<img class="no-server-poster" src="${IMG}w342${esc(d.poster_path)}" alt="" decoding="async">` : ''}
         <div class="no-server-text"><h1>Add a video server to play ${esc(what ?? 'this')}</h1>
-          <p>RasenPlay doesn't come with any video servers. Add one and it will play here, with your place in a show kept for you.</p>
-          <ol><li>Open Settings, where the form is ready to fill in.</li><li>Enter the server's link and how its movie and TV addresses are built.</li><li>Press Back to return here and start watching.</li></ol>
+          <p>RasenPlay ships with no video servers. Add one in Settings to play here.</p>
+          <ol><li>Open Settings and fill in the server form.</li><li>Enter the server link and its movie and TV URL templates.</li><li>Go back and start watching.</li></ol>
           <div class="no-server-actions"><a class="btn primary" href="#/settings/servers">${icon('plus')}Add a server</a><a class="btn" href="#/title/${type === 'tv' ? 'tv' : 'movie'}/${id}">View details</a></div>
           <p class="muted">Only add servers you have the right to use.</p></div></section></div>`;
       return;
@@ -95,6 +95,7 @@ Object.assign(pages, {
       else if (a.getAttribute('href').startsWith('#/play/')) { ev.preventDefault(); location.replace(a.getAttribute('href')); }
     });
     const sendQuality = () => {
+      if (!playerFrame.isConnected) return;
       try { playerFrame.contentWindow.postMessage({ __rasenplayQuality: getQuality() }, '*'); } catch {}
     };
     const syncQuality = () => {
@@ -445,19 +446,33 @@ document.addEventListener('keydown', ev => {
   togglePalette();
 });
 
-// The rail starts narrow, and a saved 'wide' is the only thing that widens it.
+// The rail starts narrow, and a saved 'wide' widens it on desktop; on narrow viewports it acts as a temporary overlay drawer.
 const railToggle = document.getElementById('rail-toggle');
+const compactRailQuery = window.matchMedia?.('(max-width: 760px)');
+const isCompactViewport = () => !!compactRailQuery?.matches;
 function setRail(wide) {
   document.body.classList.toggle('rail-wide', wide);
   railToggle.setAttribute('aria-expanded', String(wide));
   railToggle.setAttribute('aria-label', wide ? 'Collapse navigation' : 'Expand navigation');
 }
-try { setRail(localStorage.getItem('rail') === 'wide'); } catch {}
+try { setRail(!isCompactViewport() && localStorage.getItem('rail') === 'wide'); } catch {}
 railToggle.onclick = () => {
   const wide = !document.body.classList.contains('rail-wide');
   setRail(wide);
-  try { localStorage.setItem('rail', wide ? 'wide' : 'narrow'); } catch {}
+  if (!isCompactViewport()) {
+    try { localStorage.setItem('rail', wide ? 'wide' : 'narrow'); } catch {}
+  }
 };
+document.querySelector('.rail')?.addEventListener('click', ev => {
+  if (isCompactViewport() && ev.target.closest('a[href]')) setRail(false);
+});
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && isCompactViewport() && document.body.classList.contains('rail-wide')) setRail(false);
+});
+compactRailQuery?.addEventListener('change', e => {
+  if (e.matches) setRail(false);
+  else { try { setRail(localStorage.getItem('rail') === 'wide'); } catch {} }
+});
 
 // On a wide rail one group's sub-pages show at a time, starting with the group of the current page.
 const railGroups = [...document.querySelectorAll('.rail-group')];

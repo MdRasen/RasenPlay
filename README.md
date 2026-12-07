@@ -193,10 +193,10 @@ CI compiles with placeholder keys, so forks and pull requests need no secrets. O
 
 ### Publish a release
 
-1. Set `version` in `src-tauri/tauri.conf.json`.
+1. Set `version` in `src-tauri/tauri.conf.json` (and `src-tauri/Cargo.toml`), then push to `main`.
 2. Push a matching tag, such as `v0.2.0`.
 
-The installer is always named `RasenPlay-Setup-x64.exe`, so the download links on the website and in this README always point to the latest release.
+The installer is always named `RasenPlay-Setup-x64.exe`, so the download links on the website and in this README always point to the latest release. See [docs/RELEASING.md](docs/RELEASING.md) for the full release checklist, required secrets, and troubleshooting.
 
 ### Deploy the website
 

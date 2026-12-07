@@ -164,7 +164,7 @@ async function loadArt(card) {
   const cover = card.querySelector('.art');
   if (art !== 'backdrop') return paint(cover, 'w342', a.poster ?? a.backdrop);
   paint(cover, 'w780', a.backdrop ?? a.poster);
-  if (a.logo) cover.insertAdjacentHTML('afterbegin', `<img class="cover-logo" src="${IMG}w300${esc(a.logo)}" alt="" loading="lazy">`);
+  if (a.logo) cover.insertAdjacentHTML('afterbegin', `<img class="cover-logo" src="${IMG}w300${esc(a.logo)}" alt="" loading="lazy" decoding="async">`);
 }
 // roots: an element or a list of them, added to the page together.
 const observeArt = roots => {
@@ -265,6 +265,7 @@ async function renderGrid(into, { load, card, pageSize = 100, cls = '', filtered
   };
   const pageHeight = () => document.documentElement.scrollHeight;
   const grow = () => {
+    if (done || inFlight) return;
     if (pageHeight() <= innerHeight * 1.2 || scrollY + innerHeight > pageHeight() * .5) more();
   };
   await more();

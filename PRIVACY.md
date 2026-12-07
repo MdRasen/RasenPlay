@@ -31,4 +31,4 @@ The RasenPlay website uses no cookies or analytics. Cloudflare hosts it and may 
 
 ## Contact
 
-Privacy questions can be raised through [GitHub Issues](https://github.com/rasenplay/rasenplay/issues).
+Privacy questions can be raised through [GitHub Issues](https://github.com/MdRasen/RasenPlay/issues).

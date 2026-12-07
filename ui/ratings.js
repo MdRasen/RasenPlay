@@ -299,13 +299,13 @@ function renderRatingSettings(box) {
   const draw = () => {
     const now = getCardRating();
     const picks = [...usableSources().map(s => ({ value: s.key, label: s.label })), { value: 'none', label: 'None' }];
-    box.innerHTML = `<div class="card-head"><h2>Ratings</h2><p class="muted">Nanocrowd's audience rating works with no setup. A free MDBList key adds IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, TMDB and MDBList's own score, to cards, title pages and the rating sort and filters.</p></div>
-      ${field('On cards', 'The rating every card shows, unless its page is sorted by another.',
+    box.innerHTML = `<div class="card-head"><h2>Ratings</h2><p class="muted">Nanocrowd ratings work automatically. Add a free MDBList key for IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, and TMDB scores.</p></div>
+      ${field('On cards', 'Default rating shown on cards unless sorted by another.',
         `<select id="card-rating" aria-label="Rating on cards">${picks.map(p => `<option value="${p.value}"${p.value === now ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
       ${mdb.connected
-        ? `${field('MDBList', `Connected${mdb.username ? ` as ${esc(mdb.username)}` : ''}${mdb.supporter ? ' · Supporter' : ''}. Its ratings are saved on this PC for 8 hours, so pages you come back to don't ask again.`, '<button id="mdb-remove" class="btn">Remove key</button>')}
+        ? `${field('MDBList', `Connected${mdb.username ? ` as ${esc(mdb.username)}` : ''}${mdb.supporter ? ' · Supporter' : ''}. Ratings are cached locally for 8 hours.`, '<button id="mdb-remove" class="btn">Remove key</button>')}
           ${field('Requests left today', `<span id="mdb-quota">${esc(quotaText(mdb))}</span>`, '<button id="mdb-refresh" class="btn">Check again</button>')}`
-        : field('MDBList API key', 'Sign in at MDBList, then copy your key from <a href="https://mdblist.com/preferences/#api" target="_blank">Preferences, API</a>. It is kept in Windows Credential Manager. The free tier allows 1,000 requests a day, and one request rates up to 100 titles.',
+        : field('MDBList API key', 'Copy your free key from <a href="https://mdblist.com/preferences/#api" target="_blank">MDBList Preferences</a> (1,000 requests/day; stored in Windows Credential Manager).',
           '<form class="key-form" id="mdb-form"><input type="password" id="mdb-key" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-label="MDBList API key"><button class="btn primary" id="mdb-save">Save</button></form>')}`;
     box.querySelector('#card-rating').onchange = ev => { setCardRating(ev.target.value); toast('Card rating saved'); };
     const form = box.querySelector('#mdb-form');
