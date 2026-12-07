@@ -142,7 +142,7 @@ pub fn http_builder() -> reqwest::ClientBuilder {
         .expect("valid TLS protocol versions")
         .with_root_certificates(roots)
         .with_no_client_auth();
-    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
     reqwest::Client::builder().use_preconfigured_tls(tls)
 }
 
