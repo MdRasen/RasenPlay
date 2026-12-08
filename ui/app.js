@@ -77,6 +77,7 @@ Object.assign(pages, {
     }
     const next = type === 'tv' ? episodeAfter(d, s, e, seasonEpisodes, today, nowMs) : null;
     const epName = episode?.name;
+    const mediaPrefs = playerMediaPrefs(d);
     const src = fillTemplate(sources[server][type === 'movie' ? 'movie' : 'tv'], { tmdb_id: id, season: s, episode: e });
     const backHref = type === 'tv' ? `#/title/tv/${id}/${s}` : `#/title/movie/${id}`;
     const seasonOptions = (d.seasons ?? [])
@@ -127,7 +128,12 @@ Object.assign(pages, {
         <button type="button" class="icon-btn ghost mini-btn" title="Mini-player" aria-label="Mini-player" aria-pressed="false">${icon('mini')}</button>
         <button type="button" class="icon-btn ghost mini-close" title="Close mini-player" aria-label="Close mini-player">${icon('close')}</button>
       </div>
-      <iframe class="player" src="${esc(src)}" title="Video player" allow="autoplay *; fullscreen *; encrypted-media *; picture-in-picture *" allowfullscreen referrerpolicy="origin"></iframe></div>`;
+      <iframe class="player" src="${esc(src)}" title="Video player" allow="autoplay *; fullscreen *; encrypted-media *; picture-in-picture *" allowfullscreen referrerpolicy="origin"></iframe>
+      <div class="sub-status" id="sub-status" hidden role="status" aria-live="polite">
+        <span class="sub-status-icon" aria-hidden="true">${icon('download')}</span>
+        <span class="sub-status-text">Downloading English subtitles…</span>
+        <span class="sub-status-bar" aria-hidden="true"></span>
+      </div></div>`;
     if (!stayMini) app.innerHTML = '';
     miniPlayer = stayMini;
     document.body.classList.toggle('mini-player', stayMini);
@@ -162,12 +168,63 @@ Object.assign(pages, {
     });
     const sendQuality = () => {
       if (!playerFrame.isConnected) return;
-      try { playerFrame.contentWindow.postMessage({ __rasenplayQuality: getQuality() }, '*'); } catch {}
+      try { playerFrame.contentWindow.postMessage({ __rasenplayQuality: getQuality(), __rasenplayMedia: mediaPrefs }, '*'); } catch {}
+    };
+    const subStatusEl = $('sub-status');
+    const subIconEl = subStatusEl?.querySelector('.sub-status-icon');
+    const subTextEl = subStatusEl?.querySelector('.sub-status-text');
+    let subShownAt = 0;
+    let subHideTimer = null;
+    let subReadyTimer = null;
+    let subFailSafeTimer = null;
+    const hideSubStatus = () => {
+      clearTimeout(subHideTimer);
+      clearTimeout(subReadyTimer);
+      clearTimeout(subFailSafeTimer);
+      if (subStatusEl?.isConnected) subStatusEl.hidden = true;
+    };
+    const paintSubReady = () => {
+      if (!subStatusEl?.isConnected) return;
+      clearTimeout(subFailSafeTimer);
+      subStatusEl.classList.remove('is-loading');
+      subStatusEl.classList.add('is-ready');
+      if (subIconEl) subIconEl.innerHTML = icon('check');
+      if (subTextEl) subTextEl.textContent = 'English subtitles loaded';
+      clearTimeout(subHideTimer);
+      subHideTimer = setTimeout(() => { if (subStatusEl?.isConnected) subStatusEl.hidden = true; }, 2200);
+    };
+    const onSubMessage = ev => {
+      const sStatus = ev.data?.__rasenplaySubStatus;
+      if (!sStatus || !subStatusEl?.isConnected) return;
+      if (sStatus.state === 'downloading') {
+        clearTimeout(subHideTimer);
+        clearTimeout(subReadyTimer);
+        clearTimeout(subFailSafeTimer);
+        subShownAt = Date.now();
+        subStatusEl.hidden = false;
+        subStatusEl.classList.add('is-loading');
+        subStatusEl.classList.remove('is-ready');
+        if (subIconEl) subIconEl.innerHTML = icon('download');
+        if (subTextEl) subTextEl.textContent = 'Downloading English subtitles…';
+        subFailSafeTimer = setTimeout(hideSubStatus, 7000);
+      } else if (sStatus.state === 'ready' && !subStatusEl.hidden) {
+        clearTimeout(subReadyTimer);
+        const wait = Math.max(0, 700 - (Date.now() - subShownAt));
+        subReadyTimer = setTimeout(paintSubReady, wait);
+      } else if (sStatus.state === 'error') {
+        hideSubStatus();
+      }
+    };
+    addEventListener('message', onSubMessage);
+    const stopSubStatus = () => {
+      removeEventListener('message', onSubMessage);
+      hideSubStatus();
     };
     const syncQuality = () => {
       sendQuality();
       setTimeout(sendQuality, 1200);
       setTimeout(sendQuality, 3500);
+      setTimeout(sendQuality, 6500);
     };
     playerFrame.addEventListener('load', syncQuality);
     syncQuality();
@@ -258,7 +315,7 @@ Object.assign(pages, {
       };
     };
     if (auto && remembered === null) race();
-    activePlayer = { key: playerKey, hash: playerHash, backHref, stop: () => stopRace() };
+    activePlayer = { key: playerKey, hash: playerHash, backHref, stop: () => { stopRace(); stopSubStatus(); } };
     serverMenu.onclick = ev => {
       const option = ev.target.closest('[data-server]');
       if (!option) return;
@@ -411,7 +468,7 @@ function setBar(next = {}) {
   bar = next;
   filterScope = next.filters ?? false;
   filterKinds = { trakt: !!next.filters && next.trakt !== false, rank: !!next.filters && next.rank !== false };
-  topbar.querySelector('.topbar-left').innerHTML = `${next.back ? `<button type="button" class="icon-btn ghost" data-back aria-label="Back">${icon('back')}</button>` : ''}
+  topbar.querySelector('.topbar-left').innerHTML = `<button type="button" class="icon-btn ghost rail-open-btn" data-rail-open aria-label="Open navigation">${icon('menu')}</button>${next.back ? `<button type="button" class="icon-btn ghost" data-back aria-label="Back">${icon('back')}</button>` : ''}
     <div class="topbar-title"><b>${esc(next.title ?? '')}</b>${next.meta ? `<small>${esc(next.meta)}</small>` : ''}</div>`;
   // Kept between pages so the indicator slides and keyboard focus stays on the switch.
   const center = topbar.querySelector('.topbar-center');
@@ -426,7 +483,10 @@ function setBar(next = {}) {
 busy(filterButton, openFilterDrawer);
 const setBarTitle = title => { topbar.querySelector('.topbar-title b').textContent = title; };
 // navigation.back() skips the entries a video iframe left behind, which history.back() would step through one by one.
-topbar.addEventListener('click', ev => { if (ev.target.closest('[data-back]')) window.navigation?.canGoBack ? navigation.back() : history.back(); });
+topbar.addEventListener('click', ev => {
+  if (ev.target.closest('[data-rail-open]')) { setRail(true); return; }
+  if (ev.target.closest('[data-back]')) window.navigation?.canGoBack ? navigation.back() : history.back();
+});
 addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 0), { passive: true });
 
 // soft: refresh this page in place, for changes the user didn't navigate to. It renders into a hidden copy,
@@ -467,6 +527,7 @@ async function route({ soft = false } = {}) {
     const playing = showsPlayer(page);
     if (!playing && !miniPlayer && activePlayer) closePlayerHost();
     document.body.classList.toggle('playing', playing);
+    if (isCompactViewport() && document.body.classList.contains('rail-wide')) setRail(false);
     syncRailGroups();
     document.body.classList.toggle('searching', page === 'search');
     if (page !== 'search') searchBox.value = '';
@@ -522,12 +583,14 @@ document.addEventListener('keydown', ev => {
 
 // The rail starts narrow, and a saved 'wide' widens it on desktop; on narrow viewports it acts as a temporary overlay drawer.
 const railToggle = document.getElementById('rail-toggle');
+const railBackdrop = document.getElementById('rail-backdrop');
 const compactRailQuery = window.matchMedia?.('(max-width: 760px)');
 const isCompactViewport = () => !!compactRailQuery?.matches;
 function setRail(wide) {
   document.body.classList.toggle('rail-wide', wide);
   railToggle.setAttribute('aria-expanded', String(wide));
   railToggle.setAttribute('aria-label', wide ? 'Collapse navigation' : 'Expand navigation');
+  if (railBackdrop) railBackdrop.hidden = !(wide && isCompactViewport());
 }
 try { setRail(!isCompactViewport() && localStorage.getItem('rail') === 'wide'); } catch {}
 railToggle.onclick = () => {
@@ -537,8 +600,9 @@ railToggle.onclick = () => {
     try { localStorage.setItem('rail', wide ? 'wide' : 'narrow'); } catch {}
   }
 };
+railBackdrop?.addEventListener('click', () => setRail(false));
 document.querySelector('.rail')?.addEventListener('click', ev => {
-  if (isCompactViewport() && ev.target.closest('a[href]')) setRail(false);
+  if (isCompactViewport() && ev.target.closest('a[href], button.fs-btn')) setRail(false);
 });
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && isCompactViewport() && document.body.classList.contains('rail-wide')) setRail(false);

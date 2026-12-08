@@ -303,7 +303,7 @@ Object.assign(pages, {
       </section>
       <section class="card about">
         <div class="card-head"><h2>About</h2></div>
-        <p class="about-credit">RasenPlay — Designed and engineered by <a href="https://github.com/MdRasen" target="_blank">devRasen</a>. Open source on <a href="https://github.com/MdRasen/RasenPlay" target="_blank">GitHub</a> under the MIT License.</p>
+        <p class="about-credit">RasenPlay — Designed and engineered by <strong class="brand-credit">devRasen</strong></p>
         <p>RasenPlay uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
         <a href="https://www.themoviedb.org/" target="_blank">themoviedb.org</a></p>
         <p>RasenPlay uses Trakt but is not endorsed or certified by Trakt.</p>

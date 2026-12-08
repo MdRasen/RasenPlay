@@ -619,3 +619,29 @@ test('isMobileAgent and raceLimit scale server racing safely', () => {
   assert.equal(raceLimit(true), 2);
   assert.equal(raceLimit(false), 6);
 });
+
+test('playerMediaPrefs picks Hindi for Bollywood, English for Hollywood, original/English for foreign, and English subtitles', () => {
+  const { playerMediaPrefs } = require('../ui/lib.js');
+  const bollywood = playerMediaPrefs({ original_language: 'hi', origin_country: ['IN'] });
+  assert.ok(bollywood.audio.includes('hi') && bollywood.audio.includes('hindi'));
+  assert.ok(!bollywood.audio.includes('en'));
+  assert.ok(bollywood.subtitle.includes('en') && bollywood.subtitle.includes('english'));
+
+  const indianCoProd = playerMediaPrefs({ original_language: '', production_countries: [{ iso_3166_1: 'IN' }], spoken_languages: [{ iso_639_1: 'hi', english_name: 'Hindi' }] });
+  assert.ok(indianCoProd.audio.includes('hindi'));
+
+  const hollywood = playerMediaPrefs({ original_language: 'en', production_countries: [{ iso_3166_1: 'US' }] });
+  assert.deepEqual(hollywood.audio, ['en', 'eng', 'english']);
+  assert.deepEqual(hollywood.subtitle, ['en', 'eng', 'english']);
+
+  const korean = playerMediaPrefs({ original_language: 'ko', spoken_languages: [{ iso_639_1: 'ko', english_name: 'Korean' }] });
+  assert.equal(korean.audio[0], 'ko');
+  assert.ok(korean.audio.includes('korean'));
+  assert.ok(korean.audio.includes('en') && korean.audio.indexOf('ko') < korean.audio.indexOf('en'));
+  assert.deepEqual(korean.subtitle, ['en', 'eng', 'english']);
+
+  const tamil = playerMediaPrefs({ original_language: 'ta', origin_country: ['IN'], spoken_languages: [{ iso_639_1: 'ta', english_name: 'Tamil' }, { iso_639_1: 'hi', english_name: 'Hindi' }] });
+  assert.equal(tamil.audio[0], 'ta');
+  assert.ok(tamil.audio.includes('tamil') && tamil.audio.includes('en'));
+  assert.ok(!tamil.audio.includes('hindi'));
+});

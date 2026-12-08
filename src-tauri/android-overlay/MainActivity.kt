@@ -21,6 +21,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
@@ -69,10 +71,43 @@ class MainActivity : TauriActivity() {
     requestedOrientation = priorOrientation
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.show(WindowInsetsCompat.Type.systemBars())
+    controller.isAppearanceLightStatusBars = false
+    controller.isAppearanceLightNavigationBars = false
+    findViewById<View>(android.R.id.content)?.let { ViewCompat.requestApplyInsets(it) }
+  }
+
+  private fun applySystemBarInsets() {
+    window.decorView.setBackgroundColor(Color.parseColor("#13161d"))
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    if (Build.VERSION.SDK_INT < 35) {
+      @Suppress("DEPRECATION")
+      window.statusBarColor = Color.TRANSPARENT
+      @Suppress("DEPRECATION")
+      window.navigationBarColor = Color.TRANSPARENT
+    }
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    controller.isAppearanceLightStatusBars = false
+    controller.isAppearanceLightNavigationBars = false
+    val content = findViewById<View>(android.R.id.content) ?: return
+    ViewCompat.setOnApplyWindowInsetsListener(content) { v, windowInsets ->
+      if (customView != null) {
+        v.setPadding(0, 0, 0, 0)
+        return@setOnApplyWindowInsetsListener windowInsets
+      }
+      val insets = windowInsets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or
+          WindowInsetsCompat.Type.displayCutout() or
+          WindowInsetsCompat.Type.ime()
+      )
+      v.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+    ViewCompat.requestApplyInsets(content)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    applySystemBarInsets()
     onBackPressedDispatcher.addCallback(
       this,
       object : OnBackPressedCallback(true) {
@@ -101,6 +136,7 @@ class MainActivity : TauriActivity() {
     // wry sets RustWebViewClient and RustWebChromeClient right after onWebViewCreate returns,
     // so defer wrapping to the UI message queue where both Tauri clients are already attached.
     webView.post {
+      findViewById<View>(android.R.id.content)?.let { ViewCompat.requestApplyInsets(it) }
       val baseClient = try { WebViewCompat.getWebViewClient(webView) } catch (_: Throwable) { null }
       if (baseClient != null) {
         webView.webViewClient = object : WebViewClient() {

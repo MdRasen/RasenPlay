@@ -55,7 +55,75 @@ const INJECT_PLAYER: &str = r##"
   document.addEventListener('DOMContentLoaded', () => drop(document), { once: true });
 
   let quality = '1080p';
+  let mediaPrefs = { audio: [], subtitle: ['en', 'eng', 'english'] };
   let probe = false; // a hidden frame in the app's server race: kept muted, and only reports its video height
+  let audioApplied = false;
+  let subApplied = false;
+  let subStreak = 0;
+  let subUiTries = 0;
+  let audioUiTries = 0;
+  let userTouchedTrack = false;
+  let synthClick = false;
+  let subLoading = 0;
+  let lastSubState = '';
+  const postSub = state => {
+    if (probe) return;
+    if (state === lastSubState && state !== 'downloading') return;
+    lastSubState = state;
+    try { window.top.postMessage({ __rasenplaySubStatus: { state, lang: 'en' } }, '*'); } catch {}
+  };
+  const subUrlRe = /\.(vtt|srt|ass|ssa|dfxp|ttml)(\?|#|$)/i;
+  const nonEnSubRe = /[\/._-](?:ar|ara|arabic|es|spa|spanish|fr|fre|french|de|ger|german|pt|por|portuguese|ru|rus|russian|tr|tur|turkish|id|ind|vi|vie|th|tha|zh|chi|ja|jpn|ko|kor|it|ita|nl|dut|pl|pol|ro|ron|hi|hin|bn|ben)\.(?:vtt|srt|ass|ssa|dfxp|ttml)(?:\?|#|$)/i;
+  const isTrackSubUrl = u => typeof u === 'string' && subUrlRe.test(u) && !nonEnSubRe.test(u);
+  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const langRank = (lang, name, cands) => {
+    if (!Array.isArray(cands) || !cands.length) return Infinity;
+    const l = String(lang ?? '').toLowerCase().trim();
+    const n = String(name ?? '').toLowerCase().trim();
+    if ((!l && !n) || /^(off|none|disabled?|auto)$/i.test(n)) return Infinity;
+    for (let i = 0; i < cands.length; i++) {
+      const c = String(cands[i] ?? '').toLowerCase().trim();
+      if (!c) continue;
+      const codeHit = l === c || l.startsWith(c + '-') || l.startsWith(c + '_');
+      const wordHit = /^[a-z0-9]+$/.test(c)
+        ? new RegExp('(?:^|[^a-z0-9])' + escRe(c) + '(?:$|[^a-z0-9])', 'i').test(n)
+        : n.includes(c);
+      if (codeHit || wordHit) {
+        const secondary = /\b(forced|sdh|cc|sign)\b/i.test(n) ? 0.5 : 0;
+        return i + secondary;
+      }
+    }
+    return Infinity;
+  };
+  const pickTrack = (list, getLang, getName, cands) => {
+    let bestIdx = -1;
+    let bestScore = Infinity;
+    for (let i = 0; i < (list?.length || 0); i++) {
+      const item = list[i];
+      const s = langRank(getLang(item), getName(item), cands);
+      if (s < bestScore) { bestScore = s; bestIdx = i; }
+    }
+    return bestIdx;
+  };
+  const hlsList = [];
+  const attachHls = (h, H) => {
+    try {
+      hlsList.push(h);
+      if (hlsList.length > 4) hlsList.shift();
+      const ev = H?.Events || {};
+      const on = (k, def, fn) => { try { h.on?.(ev[k] || def, fn); } catch {} };
+      on('MANIFEST_PARSED', 'hlsManifestParsed', () => { audioApplied = false; subApplied = false; subStreak = 0; applyMediaPrefs(); });
+      on('AUDIO_TRACKS_UPDATED', 'hlsAudioTracksUpdated', () => { audioApplied = false; applyMediaPrefs(); });
+      on('SUBTITLE_TRACKS_UPDATED', 'hlsSubtitleTracksUpdated', () => { subApplied = false; subStreak = 0; applyMediaPrefs(); });
+      on('SUBTITLE_TRACK_LOADING', 'hlsSubtitleTrackLoading', () => { if (h?.subtitleTrack >= 0) postSub('downloading'); });
+      on('SUBTITLE_FRAG_LOADING', 'hlsSubtitleFragLoading', () => { if (h?.subtitleTrack >= 0) postSub('downloading'); });
+      on('SUBTITLE_TRACK_LOADED', 'hlsSubtitleTrackLoaded', () => { if (h?.subtitleTrack >= 0) postSub('ready'); });
+      on('SUBTITLE_FRAG_PROCESSED', 'hlsSubtitleFragProcessed', () => { if (h?.subtitleTrack >= 0) postSub('ready'); });
+      on('ERROR', 'hlsError', (_, data) => {
+        if (data?.type === 'networkError' && /subtitle/i.test(String(data?.details || ''))) postSub('error');
+      });
+    } catch {}
+  };
   // Buffers 3 minutes ahead in players built on a global hls.js, so seeking within that needs no network.
   // shortcut: players that bundle hls.js privately (or play DASH) keep their own buffer; reach them only if one exposes a config.
   const AHEAD = 180;
@@ -72,7 +140,12 @@ const INJECT_PLAYER: &str = r##"
   const tuneHls = H => {
     if (typeof H !== 'function' || H.__rasenplay || typeof H.isSupported !== 'function') return H;
     // Wraps the constructor rather than DefaultConfig, since a page's own `new Hls(config)` overrides the defaults.
-    const T = class extends H { constructor(c, ...r) { super(tuneConfig(c || {}), ...r); } };
+    const T = class extends H {
+      constructor(c, ...r) {
+        super(tuneConfig(c || {}), ...r);
+        attachHls(this, H);
+      }
+    };
     try { Object.defineProperty(T, '__rasenplay', { value: true }); } catch {}
     return T;
   };
@@ -99,12 +172,23 @@ const INJECT_PLAYER: &str = r##"
     return out;
   };
   const click = el => {
+    synthClick = true;
     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
       try { el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); } catch {}
     }
     try { el.click(); } catch {}
+    setTimeout(() => { synthClick = false; }, 50);
   };
+  try {
+    document.addEventListener('pointerdown', e => {
+      if (synthClick || !e.isTrusted) return;
+      const btn = e.target?.closest?.('button,[role="button"],[role="menuitemradio"],[role="option"],[role="menuitem"],select');
+      if (btn && /\b(cc|caption|subtitle|audio|language|track|english|hindi)\b/i.test(label(btn))) {
+        userTouchedTrack = true;
+      }
+    }, true);
+  } catch {}
   let autoDone = false;
   const autoPlay = () => {
     if (autoDone) return;
@@ -183,38 +267,301 @@ const INJECT_PLAYER: &str = r##"
     if (q) { uiN++; click(q.closest('button,[role="button"],[tabindex]') || q); return false; }
     return false;
   };
+  const closePlayerMenu = () => {
+    try { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); } catch {}
+  };
+  const hookVideoTracks = v => {
+    if (!v || v.__rpTrackHooked) return;
+    v.__rpTrackHooked = 1;
+    const resetSub = () => { if (!userTouchedTrack) { subApplied = false; subStreak = 0; applyMediaPrefs(); } };
+    const resetAudio = () => { if (!userTouchedTrack) { audioApplied = false; applyMediaPrefs(); } };
+    try { v.textTracks?.addEventListener?.('addtrack', resetSub); } catch {}
+    try { v.audioTracks?.addEventListener?.('addtrack', resetAudio); } catch {}
+    try { v.addEventListener('loadedmetadata', () => { resetAudio(); resetSub(); }); } catch {}
+    try { v.addEventListener('play', () => { if (!userTouchedTrack) applyMediaPrefs(); }); } catch {}
+  };
+  const applyMediaPrefs = () => {
+    if (probe || userTouchedTrack) return;
+    try {
+      const vids = deep(document, 'video');
+      vids.forEach(hookVideoTracks);
+
+      if (!audioApplied && mediaPrefs.audio.length) {
+        for (const h of hlsList) {
+          const ts = h?.audioTracks;
+          if (ts?.length > 1) {
+            const idx = pickTrack(ts, t => t.lang, t => t.name || t.groupId, mediaPrefs.audio);
+            if (idx >= 0) { if (h.audioTrack !== idx) h.audioTrack = idx; audioApplied = true; break; }
+          }
+        }
+        if (!audioApplied) {
+          for (const mp of deep(document, 'media-player')) {
+            const ts = mp?.audioTracks;
+            if (ts?.length > 1) {
+              const idx = pickTrack(ts, t => t.language, t => t.label, mediaPrefs.audio);
+              if (idx >= 0) { ts[idx].selected = true; audioApplied = true; break; }
+            }
+          }
+        }
+        const p = !audioApplied && jw();
+        const jwAudio = p && p.getAudioTracks?.();
+        if (jwAudio?.length > 1) {
+          const idx = pickTrack(jwAudio, t => t.language || t.lang, t => t.name || t.label, mediaPrefs.audio);
+          if (idx >= 0) { try { p.setCurrentAudioTrack?.(idx); } catch {} audioApplied = true; }
+        }
+        if (!audioApplied && typeof window.videojs?.getAllPlayers === 'function') {
+          for (const vp of window.videojs.getAllPlayers() || []) {
+            const at = vp?.audioTracks?.();
+            if (at?.length > 1) {
+              const idx = pickTrack(at, t => t.language, t => t.label, mediaPrefs.audio);
+              if (idx >= 0) {
+                for (let k = 0; k < at.length; k++) at[k].enabled = k === idx;
+                audioApplied = true;
+                break;
+              }
+            }
+          }
+        }
+        if (!audioApplied) {
+          for (const v of vids) {
+            const at = v?.audioTracks;
+            if (at?.length > 1) {
+              const idx = pickTrack(at, t => t.language, t => t.label, mediaPrefs.audio);
+              if (idx >= 0) {
+                for (let k = 0; k < at.length; k++) at[k].enabled = k === idx;
+                audioApplied = true;
+                break;
+              }
+            }
+            const shaka = v?.shakaPlayer || window.player;
+            if (typeof shaka?.selectAudioLanguage === 'function' && typeof shaka?.getAudioLanguages === 'function') {
+              const langs = shaka.getAudioLanguages() || [];
+              const idx = pickTrack(langs, x => x, x => x, mediaPrefs.audio);
+              if (idx >= 0) { try { shaka.selectAudioLanguage(langs[idx]); } catch {} audioApplied = true; break; }
+            }
+          }
+        }
+        if (!audioApplied && tickN >= 3 && audioUiTries < 2) {
+          const opts = deep(document, '[role="menuitemradio"],[role="option"],[role="menuitem"],li,button')
+            .filter(el => visible(el) && !el.querySelector?.('button,input'));
+          const bestOpt = pickTrack(opts, () => '', el => label(el), mediaPrefs.audio);
+          if (bestOpt >= 0) {
+            click(opts[bestOpt]);
+            audioApplied = true;
+            setTimeout(closePlayerMenu, 150);
+          } else {
+            const audBtn = deep(document, 'button,[role="button"],[aria-label]')
+              .find(el => visible(el) && /^(audio|audio\s*track|language)$/i.test(label(el)));
+            if (audBtn) { audioUiTries++; click(audBtn); }
+          }
+        }
+      }
+
+      if (!subApplied && mediaPrefs.subtitle.length) {
+        for (const h of hlsList) {
+          const ts = h?.subtitleTracks;
+          if (ts?.length > 0) {
+            const idx = pickTrack(ts, t => t.lang, t => t.name, mediaPrefs.subtitle);
+            if (idx >= 0) {
+              try { h.subtitleDisplay = true; } catch {}
+              if (h.subtitleTrack !== idx) { postSub('downloading'); h.subtitleTrack = idx; }
+              subApplied = true;
+              break;
+            }
+          }
+        }
+        if (!subApplied) {
+          for (const mp of deep(document, 'media-player')) {
+            const subs = [...(mp?.textTracks || [])].filter(t => t.kind === 'subtitles' || t.kind === 'captions');
+            const idx = pickTrack(subs, t => t.language, t => t.label, mediaPrefs.subtitle);
+            if (idx >= 0) {
+              subs.forEach((t, k) => { t.mode = k === idx ? 'showing' : 'disabled'; });
+              if (subs[idx].mode === 'showing') subApplied = true;
+              break;
+            }
+          }
+        }
+        const p = !subApplied && jw();
+        const jwCaps = p && p.getCaptionsList?.();
+        if (jwCaps?.length > 0) {
+          const idx = pickTrack(jwCaps, t => t.id || t.language, t => t.label || t.name, mediaPrefs.subtitle);
+          if (idx >= 0) {
+            postSub('downloading');
+            try { p.setCurrentCaptions?.(idx); } catch {}
+            subApplied = true;
+            setTimeout(() => postSub('ready'), 900);
+          }
+        }
+        if (!subApplied && typeof window.videojs?.getAllPlayers === 'function') {
+          for (const vp of window.videojs.getAllPlayers() || []) {
+            const tt = vp?.textTracks?.();
+            const subs = [];
+            for (let k = 0; k < (tt?.length || 0); k++) {
+              if (tt[k].kind === 'subtitles' || tt[k].kind === 'captions') subs.push(tt[k]);
+            }
+            const idx = pickTrack(subs, t => t.language, t => t.label, mediaPrefs.subtitle);
+            if (idx >= 0) {
+              for (let k = 0; k < subs.length; k++) subs[k].mode = k === idx ? 'showing' : 'disabled';
+              subStreak++;
+              if (subStreak >= 3) subApplied = true;
+              break;
+            }
+          }
+        }
+        if (!subApplied) {
+          for (const v of vids) {
+            const plyr = v?.plyr || v.closest?.('.plyr')?.plyr || (window.player?.media === v ? window.player : null);
+            const subs = [...(v?.textTracks || [])].filter(t => t.kind === 'subtitles' || t.kind === 'captions');
+            const idx = pickTrack(subs, t => t.language, t => t.label, mediaPrefs.subtitle);
+            if (plyr?.captions && idx >= 0) {
+              try {
+                if (typeof plyr.currentTrack === 'number' && plyr.currentTrack !== idx) plyr.currentTrack = idx;
+                if (typeof plyr.toggleCaptions === 'function') plyr.toggleCaptions(true);
+                else plyr.captions.active = true;
+              } catch {}
+            }
+            if (idx >= 0) {
+              const targetTrack = subs[idx];
+              const wasShowing = targetTrack.mode === 'showing';
+              for (let k = 0; k < subs.length; k++) subs[k].mode = k === idx ? 'showing' : 'disabled';
+              if (wasShowing && targetTrack.mode === 'showing') subStreak++;
+              else subStreak = 1;
+
+              const domTracks = [...v.querySelectorAll('track')];
+              const domMatch = domTracks.find(tr => tr.track === targetTrack)
+                || domTracks.find(tr => langRank(tr.srclang, tr.label, mediaPrefs.subtitle) < Infinity);
+              if (domMatch && !domMatch.__rpWatched) {
+                domMatch.__rpWatched = 1;
+                if (domMatch.readyState === 1 || domMatch.readyState === 0) {
+                  postSub('downloading');
+                  domMatch.addEventListener('load', () => postSub('ready'), { once: true });
+                  domMatch.addEventListener('error', () => postSub('error'), { once: true });
+                } else if (domMatch.readyState === 2) {
+                  postSub('ready');
+                }
+              }
+              if (subStreak >= 3) subApplied = true;
+              break;
+            }
+            const shaka = v?.shakaPlayer || window.player;
+            if (typeof shaka?.selectTextLanguage === 'function') {
+              try {
+                shaka.selectTextLanguage('en');
+                shaka.setTextTrackVisibility?.(true);
+                subApplied = true;
+                break;
+              } catch {}
+            }
+          }
+        }
+        if (!subApplied && tickN >= 3 && subUiTries < 2) {
+          const opts = deep(document, '[role="menuitemradio"],[role="option"],[role="menuitem"],li,button')
+            .filter(el => visible(el) && !el.querySelector?.('button,input'));
+          const bestOpt = pickTrack(opts, () => '', el => label(el), mediaPrefs.subtitle);
+          if (bestOpt >= 0) {
+            click(opts[bestOpt]);
+            subStreak = 3;
+            subApplied = true;
+            setTimeout(closePlayerMenu, 150);
+          } else {
+            const ccBtn = deep(document, 'button,[role="button"],[aria-label]')
+              .find(el => visible(el) && /^(cc|captions?|subtitles?)$/i.test(label(el)));
+            if (ccBtn) {
+              const pressed = ccBtn.getAttribute('aria-pressed') === 'true' || ccBtn.getAttribute('aria-checked') === 'true';
+              subUiTries++;
+              if (!pressed) click(ccBtn);
+            }
+          }
+        }
+      }
+    } catch {}
+  };
+  try {
+    if (typeof window.fetch === 'function' && !window.fetch.__rasenplaySub) {
+      const origFetch = window.fetch.bind(window);
+      const wrappedFetch = function(input, init) {
+        const url = typeof input === 'string' ? input : (input?.url || '');
+        const isSub = !probe && isTrackSubUrl(url);
+        if (isSub) { subLoading++; postSub('downloading'); }
+        const p = origFetch(input, init);
+        if (isSub && p && typeof p.then === 'function') {
+          p.then(
+            res => {
+              subLoading = Math.max(0, subLoading - 1);
+              if (res && !res.ok) postSub('error');
+              else if (subLoading === 0) postSub('ready');
+            },
+            () => { subLoading = Math.max(0, subLoading - 1); postSub('error'); }
+          );
+        }
+        return p;
+      };
+      try { Object.defineProperty(wrappedFetch, '__rasenplaySub', { value: true }); } catch {}
+      window.fetch = wrappedFetch;
+    }
+    const XHR = window.XMLHttpRequest;
+    if (XHR?.prototype && !XHR.prototype.__rasenplaySub) {
+      const origOpen = XHR.prototype.open;
+      const origSend = XHR.prototype.send;
+      XHR.prototype.open = function(method, url, ...rest) {
+        this.__rpSubUrl = typeof url === 'string' ? url : String(url || '');
+        return origOpen.call(this, method, url, ...rest);
+      };
+      XHR.prototype.send = function(...args) {
+        if (!probe && this.__rpSubUrl && isTrackSubUrl(this.__rpSubUrl)) {
+          subLoading++;
+          postSub('downloading');
+          this.addEventListener('loadend', () => {
+            subLoading = Math.max(0, subLoading - 1);
+            if (this.status >= 200 && this.status < 400) {
+              if (subLoading === 0) postSub('ready');
+            } else {
+              postSub('error');
+            }
+          }, { once: true });
+        }
+        return origSend.apply(this, args);
+      };
+      XHR.prototype.__rasenplaySub = true;
+    }
+  } catch {}
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
   const tick = () => {
     tickN++;
-    if (quality === 'auto' || applied === quality) { stop(); return; }
-    if (apply()) { stop(); return; }
+    if (tickN <= 10) relay(quality);
+    applyMediaPrefs();
+    const qDone = quality === 'auto' || applied === quality;
+    if (!qDone) apply();
+    if ((quality === 'auto' || applied === quality) && audioApplied && subApplied) { stop(); return; }
     if (tickN >= 40) stop();
   };
   const start = () => {
-    if (timer || quality === 'auto' || applied === quality) return;
+    if (timer) return;
     timer = setInterval(tick, 750);
     setTimeout(tick, 800);
   };
   const relay = q => {
     try {
       document.querySelectorAll('iframe').forEach(f => {
-        try { f.contentWindow.postMessage({ __rasenplayQuality: q }, '*'); } catch {}
+        try { f.contentWindow.postMessage({ __rasenplayQuality: q, __rasenplayMedia: mediaPrefs }, '*'); } catch {}
         if (probe) try { f.contentWindow.postMessage({ __rasenplayProbe: 1 }, '*'); } catch {}
       });
     } catch {}
   };
   const watchFrames = () => {
     try {
-      document.querySelectorAll('iframe').forEach(f => {
-        if (f.__rasenplayQ) return;
+      const bindFrame = f => {
+        if (!f || f.__rasenplayQ) return;
         f.__rasenplayQ = 1;
         f.addEventListener('load', () => relay(quality));
-      });
+        relay(quality);
+      };
+      document.querySelectorAll('iframe').forEach(bindFrame);
       new MutationObserver(ms => {
         for (const m of ms) for (const n of m.addedNodes) {
           if (n.nodeType !== 1) continue;
-          if (n.tagName === 'IFRAME') { if (!n.__rasenplayQ) { n.__rasenplayQ = 1; n.addEventListener('load', () => relay(quality)); } }
-          else if (n.querySelectorAll) n.querySelectorAll('iframe').forEach(f => { if (!f.__rasenplayQ) { f.__rasenplayQ = 1; f.addEventListener('load', () => relay(quality)); } });
+          if (n.tagName === 'IFRAME') bindFrame(n);
+          else if (n.querySelectorAll) n.querySelectorAll('iframe').forEach(bindFrame);
         }
       }).observe(document.documentElement, { childList: true, subtree: true });
     } catch {}
@@ -262,12 +609,28 @@ const INJECT_PLAYER: &str = r##"
       relay(quality);
       return;
     }
-    if (!d || typeof d !== 'object' || !('__rasenplayQuality' in d)) return;
-    const q = norm(d.__rasenplayQuality);
-    if (q !== quality) { quality = q; applied = null; tickN = 0; uiN = 0; stop(); }
-    relay(q);
-    if (q === 'auto') { applied = 'auto'; stop(); return; }
-    start();
+    if (!d || typeof d !== 'object') return;
+    let changed = false;
+    if (d.__rasenplayMedia && typeof d.__rasenplayMedia === 'object') {
+      const a = Array.isArray(d.__rasenplayMedia.audio) ? d.__rasenplayMedia.audio : [];
+      const s = Array.isArray(d.__rasenplayMedia.subtitle) ? d.__rasenplayMedia.subtitle : ['en', 'eng', 'english'];
+      if (JSON.stringify(a) !== JSON.stringify(mediaPrefs.audio) || JSON.stringify(s) !== JSON.stringify(mediaPrefs.subtitle)) {
+        mediaPrefs = { audio: a, subtitle: s };
+        audioApplied = false;
+        subApplied = false;
+        subStreak = 0;
+        subUiTries = 0;
+        audioUiTries = 0;
+        changed = true;
+      }
+    }
+    if ('__rasenplayQuality' in d) {
+      const q = norm(d.__rasenplayQuality);
+      if (q !== quality) { quality = q; applied = null; tickN = 0; uiN = 0; stop(); changed = true; }
+      if (q === 'auto') applied = 'auto';
+    } else if (!changed) return;
+    relay(quality);
+    if (changed) { applyMediaPrefs(); start(); }
   });
   setTimeout(() => { if (!applied) start(); }, 1000);
 })();

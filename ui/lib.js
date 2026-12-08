@@ -687,4 +687,58 @@ function airingTodayMap(items) {
   return map;
 }
 
-if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, airingTodayMap, isEpisodeReleased, mergeEpisodeAirTimes, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, MOBILE_RACE_SERVERS, isMobileAgent, raceLimit, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
+const LANG_ALIASES = {
+  hi: ['hi', 'hin', 'hindi', 'हिन्दी'],
+  en: ['en', 'eng', 'english'],
+  bn: ['bn', 'ben', 'bengali', 'bangla', 'বাংলা'],
+  ta: ['ta', 'tam', 'tamil', 'தமிழ்'],
+  te: ['te', 'tel', 'telugu', 'తెలుగు'],
+  ml: ['ml', 'mal', 'malayalam', 'മലയാളം'],
+  kn: ['kn', 'kan', 'kannada', 'ಕನ್ನಡ'],
+  ja: ['ja', 'jpn', 'japanese', '日本語'],
+  ko: ['ko', 'kor', 'korean', '한국어'],
+  es: ['es', 'spa', 'spanish', 'español'],
+  fr: ['fr', 'fre', 'fra', 'french', 'français'],
+  de: ['de', 'ger', 'deu', 'german', 'deutsch'],
+  it: ['it', 'ita', 'italian', 'italiano'],
+  pt: ['pt', 'por', 'portuguese', 'português'],
+  zh: ['zh', 'chi', 'zho', 'cmn', 'chinese', 'mandarin', 'cantonese'],
+  ru: ['ru', 'rus', 'russian', 'русский'],
+  tr: ['tr', 'tur', 'turkish', 'türkçe'],
+  ar: ['ar', 'ara', 'arabic', 'العربية'],
+};
+const REGIONAL_IN_LANGS = new Set(['ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu']);
+function langAliases(code, detail) {
+  const c = String(code ?? '').toLowerCase().trim();
+  if (!c) return [];
+  const out = [...(LANG_ALIASES[c] ?? [c])];
+  for (const s of detail?.spoken_languages ?? []) {
+    if (String(s?.iso_639_1 ?? '').toLowerCase() !== c) continue;
+    for (const n of [s.english_name, s.name]) {
+      const v = String(n ?? '').toLowerCase().trim();
+      if (v && !out.includes(v)) out.push(v);
+    }
+  }
+  return out;
+}
+// Picks default player audio candidates from TMDB metadata and keeps English as default subtitles.
+function playerMediaPrefs(detail) {
+  const orig = String(detail?.original_language ?? '').toLowerCase().trim();
+  const countries = [
+    ...(detail?.origin_country ?? []),
+    ...((detail?.production_countries ?? []).map(c => c?.iso_3166_1)),
+  ].map(c => String(c ?? '').toUpperCase());
+  const spoken = (detail?.spoken_languages ?? []).map(s => String(s?.iso_639_1 ?? '').toLowerCase()).filter(Boolean);
+  const bollywood = orig === 'hi' || (countries.includes('IN') && spoken.includes('hi') && (!orig || !REGIONAL_IN_LANGS.has(orig)));
+  let audio;
+  if (bollywood) {
+    audio = [...new Set([...langAliases('hi', detail), 'original'])];
+  } else if (orig === 'en' || (!orig && countries.some(c => ['US', 'GB', 'CA', 'AU', 'NZ'].includes(c)))) {
+    audio = langAliases('en', detail);
+  } else {
+    audio = [...new Set([...langAliases(orig, detail), 'original', ...LANG_ALIASES.en])];
+  }
+  return { audio, subtitle: [...LANG_ALIASES.en] };
+}
+
+if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, airingTodayMap, playerMediaPrefs, isEpisodeReleased, mergeEpisodeAirTimes, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, MOBILE_RACE_SERVERS, isMobileAgent, raceLimit, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
