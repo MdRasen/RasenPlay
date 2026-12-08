@@ -303,12 +303,13 @@ Object.assign(pages, {
       </section>
       <section class="card about">
         <div class="card-head"><h2>About</h2></div>
+        <p class="about-credit">RasenPlay — Designed and engineered by <a href="https://github.com/MdRasen" target="_blank">devRasen</a>. Open source on <a href="https://github.com/MdRasen/RasenPlay" target="_blank">GitHub</a> under the MIT License.</p>
         <p>RasenPlay uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
         <a href="https://www.themoviedb.org/" target="_blank">themoviedb.org</a></p>
         <p>RasenPlay uses Trakt but is not endorsed or certified by Trakt.</p>
         <p>Vibes and audience ratings from Nanocrowd. Other ratings, with your own key, from <a href="https://mdblist.com/" target="_blank">MDBList</a>. The RasenPlay score is RasenPlay's own average of them.</p>
         <p>Ad blocking by uBlock Origin Lite (GPLv3), <a href="https://github.com/uBlockOrigin/uBOL-home" target="_blank">source</a>.</p>
-        <p class="muted">Privacy: Trakt tokens and your MDBList key live in Windows Credential Manager; library sync data, avatar, and local SQLite cache stay on this PC. Signing out clears all Trakt data, Remove key deletes the MDBList key, and only TMDB IDs are sent to MDBList.</p></section></div>`;
+        <p class="muted">Privacy: Trakt tokens and your MDBList key live in ${isMobile ? "this device's private app storage" : 'Windows Credential Manager'}; library sync data, avatar, and local SQLite cache stay on this ${isMobile ? 'device' : 'PC'}. Signing out clears all Trakt data, Remove key deletes the MDBList key, and only TMDB IDs are sent to MDBList.</p></section></div>`;
     const $ = id => document.getElementById(id);
     busy($('connect'), () => connectTrakt($('trakt-box')).catch(e => { route(); throw e; }));
     busy($('signout'), async () => { await invoke('sign_out'); await refreshUser(); route(); });

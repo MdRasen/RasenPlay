@@ -107,6 +107,7 @@ details p { padding-bottom: 20px; max-width: 64ch; }
 
 footer { padding-block: 32px 44px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 footer nav { display: flex; flex-wrap: wrap; margin: 0 -12px 12px; }
+footer .credit { color: var(--soft); font-weight: 500; margin-bottom: 8px; }
 footer p { max-width: 80ch; }
 
 /* Terms, privacy and 404 pages */
@@ -137,6 +138,14 @@ footer p { max-width: 80ch; }
   .cta .btn { flex: 1 1 100%; }
   .screen { margin-top: 36px; }
   .section-head { margin-bottom: 32px; }
+}
+@media (max-width: 400px) {
+  .wrap { width: min(1120px, 100% - 24px); }
+  .top-inner { gap: 8px; }
+  .logo { font-size: 16px; gap: 8px; }
+  .top .btn.small { padding: 0 10px; font-size: 13px; }
+  .hero { padding-top: 32px; }
+  .section { padding-block: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
