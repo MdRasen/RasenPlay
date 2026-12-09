@@ -7,6 +7,7 @@ use reqwest::{Method, header::CONTENT_TYPE};
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::Mutex;
@@ -75,7 +76,11 @@ pub struct State {
     tokens: Mutex<Option<Tokens>>,
     last_write: Mutex<Instant>,
     history_step: Mutex<()>,
-    library_path: PathBuf,
+    library_path: std::sync::RwLock<PathBuf>,
+    current_user: Mutex<Option<String>>,
+    /// True only while one account's tokens, database and library are all in place. Synchronous commands
+    /// use this instead of the async lock, which would otherwise fail while another command reads it.
+    attached: AtomicBool,
     pub db: Db,
 }
 
@@ -112,21 +117,25 @@ fn tokens_from(v: &Value) -> Option<Tokens> {
     })
 }
 
-fn load_tokens() -> Option<Tokens> {
-    let access = crate::secrets::get("trakt-access")?;
-    let refresh = crate::secrets::get("trakt-refresh")?;
+fn token_entry(kind: &str, user_id: &str) -> String {
+    format!("trakt-{kind}:{user_id}")
+}
+
+fn load_tokens(user_id: &str) -> Option<Tokens> {
+    let access = crate::secrets::get(&token_entry("access", user_id))?;
+    let refresh = crate::secrets::get(&token_entry("refresh", user_id))?;
     let (expires_at, access) = access.split_once(' ')?;
     Some(Tokens { access: access.into(), refresh, expires_at: expires_at.parse().ok()? })
 }
 
-fn save_tokens(t: &Tokens) -> Result<(), String> {
-    crate::secrets::set("trakt-refresh", &t.refresh)?;
-    crate::secrets::set("trakt-access", &format!("{} {}", t.expires_at, t.access))
+fn save_tokens(user_id: &str, t: &Tokens) -> Result<(), String> {
+    crate::secrets::set(&token_entry("refresh", user_id), &t.refresh)?;
+    crate::secrets::set(&token_entry("access", user_id), &format!("{} {}", t.expires_at, t.access))
 }
 
-fn clear_tokens() {
-    for name in ["trakt-access", "trakt-refresh"] {
-        let _ = crate::secrets::delete(name);
+fn clear_tokens(user_id: &str) {
+    for kind in ["access", "refresh"] {
+        let _ = crate::secrets::delete(&token_entry(kind, user_id));
     }
 }
 
@@ -159,13 +168,59 @@ impl State {
             tokens: Mutex::new(None),
             last_write: Mutex::new(Instant::now()),
             history_step: Mutex::new(()),
-            library_path,
+            library_path: std::sync::RwLock::new(library_path),
+            current_user: Mutex::new(None),
+            attached: AtomicBool::new(false),
             db,
         }
     }
 
+    /// Makes one account's Trakt tokens and local data current. Called after a successful login.
+    pub async fn attach_user(&self, user_id: &str, dir: &std::path::Path) -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let library = dir.join("library.json");
+        // Hold the account lock across the switch: synchronous commands see "not signed in" through the
+        // attached flag rather than reading one account's data out of another's database.
+        let mut current = self.current_user.lock().await;
+        self.attached.store(false, Ordering::Release);
+        *current = None;
+        self.db.switch_to(dir.join("rasenplay.sqlite3"));
+        *self.library_path.write().unwrap_or_else(|e| e.into_inner()) = library;
+        *self.tokens.lock().await = load_tokens(user_id);
+        *current = Some(user_id.to_string());
+        self.attached.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    /// Leaves the account signed in, but puts the app behind the login screen. Trakt tokens stay stored for next time.
+    pub async fn detach_user(&self) {
+        self.attached.store(false, Ordering::Release);
+        *self.current_user.lock().await = None;
+        *self.tokens.lock().await = None;
+        *self.library_path.write().unwrap_or_else(|e| e.into_inner()) = PathBuf::new();
+        self.db.switch_to_empty();
+    }
+
+    pub async fn current_user(&self) -> Option<String> {
+        self.current_user.lock().await.clone()
+    }
+
+    pub async fn require_user(&self) -> Result<String, String> {
+        self.current_user().await.ok_or_else(|| "auth_required: Sign in to continue.".into())
+    }
+
+    /// For the synchronous commands (SQLite work) that can't await. The flag is false only while an account
+    /// is being attached or detached, which is exactly when they must not run.
+    pub fn check_signed_in(&self) -> Result<(), String> {
+        if self.attached.load(Ordering::Acquire) { Ok(()) } else { Err("auth_required: Sign in to continue.".into()) }
+    }
+
+    fn library_path(&self) -> PathBuf {
+        self.library_path.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     fn read_library(&self) -> Value {
-        std::fs::read(&self.library_path)
+        std::fs::read(self.library_path())
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .filter(Value::is_object)
@@ -178,10 +233,11 @@ impl State {
 
     /// Current access token, refreshed when under a day is left. `None` when signed out.
     async fn access_token(&self) -> Result<Option<String>, String> {
+        let Some(user_id) = self.current_user().await else { return Ok(None) };
         // Held across the refresh: refresh tokens are single-use, so two parallel refreshes would sign the user out.
         let mut guard = self.tokens.lock().await;
         if guard.is_none() {
-            *guard = load_tokens();
+            *guard = load_tokens(&user_id);
         }
         let Some(t) = guard.clone() else { return Ok(None) };
         if t.expires_at > now() + 86_400 {
@@ -207,13 +263,13 @@ impl State {
         let body: Value = res.json().await.unwrap_or(Value::Null);
         if let Some(new) = status.is_success().then(|| tokens_from(&body)).flatten() {
             *guard = Some(new.clone());
-            if let Err(e) = save_tokens(&new) {
+            if let Err(e) = save_tokens(&user_id, &new) {
                 eprintln!("could not store refreshed Trakt tokens: {e}");
             }
             Ok(Some(new.access))
         } else if status == 400 || status == 401 {
             eprintln!("Trakt refresh rejected: {body}");
-            clear_tokens();
+            clear_tokens(&user_id);
             *guard = None;
             Err("401 Trakt session expired. Sign in again in Settings.".into())
         } else if t.expires_at > now() {
@@ -423,6 +479,7 @@ const MAX_PAGES: usize = 2000;
 
 #[tauri::command]
 pub async fn trakt(s: tauri::State<'_, State>, method: String, path: String, body: Option<Value>) -> Result<Value, String> {
+    s.require_user().await?;
     if !path.starts_with('/') {
         return Err("bad path".into());
     }
@@ -438,6 +495,7 @@ pub async fn trakt(s: tauri::State<'_, State>, method: String, path: String, bod
 
 #[tauri::command]
 pub async fn device_start(s: tauri::State<'_, State>) -> Result<Value, String> {
+    s.require_user().await?;
     if CLIENT_ID.is_empty() || CLIENT_ID.as_str() == "ci-placeholder" {
         return Err("Trakt client ID is not configured in .env.local.".into());
     }
@@ -451,11 +509,12 @@ pub async fn device_start(s: tauri::State<'_, State>) -> Result<Value, String> {
 /// One poll. The page repeats it every `interval` seconds until the code expires.
 #[tauri::command]
 pub async fn device_poll(s: tauri::State<'_, State>, device_code: String) -> Result<&'static str, String> {
+    let user_id = s.require_user().await?;
     let res = s.auth_post("/oauth/device/token", json!({ "code": device_code, "client_id": CLIENT_ID.as_str() })).await?;
     match res.status().as_u16() {
         200 => {
             let t = tokens_from(&res.json().await.map_err(err)?).ok_or("Trakt sent an unexpected token response")?;
-            save_tokens(&t)?;
+            save_tokens(&user_id, &t)?;
             *s.tokens.lock().await = Some(t);
             // A session that expired leaves its copy behind, and this may be someone else signing in.
             s.db.clear_trakt_data().map_err(err)?;
@@ -475,6 +534,7 @@ pub async fn device_poll(s: tauri::State<'_, State>, device_code: String) -> Res
 /// The user's Trakt avatar, cached on disk because Trakt blocks hotlinked images.
 #[tauri::command]
 pub async fn avatar(s: tauri::State<'_, State>, url: String) -> Result<tauri::ipc::Response, String> {
+    s.require_user().await?;
     let parsed = reqwest::Url::parse(&url).map_err(err)?;
     let name = parsed.path_segments().and_then(|mut p| p.next_back()).unwrap_or_default().to_string();
     let trakt_host = parsed.host_str().is_some_and(|h| h == "trakt.tv" || h.ends_with(".trakt.tv"));
@@ -482,7 +542,7 @@ pub async fn avatar(s: tauri::State<'_, State>, url: String) -> Result<tauri::ip
         return Err("bad avatar url".into());
     }
     // The file name changes when the user uploads a new avatar, so it doubles as the cache key.
-    let path = s.library_path.with_file_name(format!("avatar-{name}"));
+    let path = s.library_path().with_file_name(format!("avatar-{name}"));
     if let Ok(bytes) = std::fs::read(&path) {
         return Ok(tauri::ipc::Response::new(bytes));
     }
@@ -494,14 +554,16 @@ pub async fn avatar(s: tauri::State<'_, State>, url: String) -> Result<tauri::ip
 
 #[tauri::command]
 pub async fn sign_out(s: tauri::State<'_, State>) -> Result<(), String> {
-    let tokens = s.tokens.lock().await.take().or_else(load_tokens);
-    clear_tokens();
+    let user_id = s.require_user().await?;
+    let library = s.library_path();
+    let tokens = s.tokens.lock().await.take().or_else(|| load_tokens(&user_id));
+    clear_tokens(&user_id);
     s.db.clear_user();
     if let Err(e) = s.db.clear_trakt_data() {
         eprintln!("could not clear the local Trakt history: {e}");
     }
-    let _ = std::fs::remove_file(&s.library_path);
-    if let Some(dir) = s.library_path.parent().and_then(|d| std::fs::read_dir(d).ok()) {
+    let _ = std::fs::remove_file(&library);
+    if let Some(dir) = library.parent().and_then(|d| std::fs::read_dir(d).ok()) {
         for f in dir.flatten().filter(|f| f.file_name().to_string_lossy().starts_with("avatar-")) {
             let _ = std::fs::remove_file(f.path());
         }
@@ -515,6 +577,7 @@ pub async fn sign_out(s: tauri::State<'_, State>) -> Result<(), String> {
 /// The signed-in user's settings and account limits, or null when signed out.
 #[tauri::command]
 pub async fn status(s: tauri::State<'_, State>) -> Result<Value, String> {
+    s.require_user().await?;
     if s.access_token().await?.is_none() {
         return Ok(Value::Null);
     }
@@ -523,13 +586,15 @@ pub async fn status(s: tauri::State<'_, State>) -> Result<Value, String> {
 
 /// The last library copy on disk, without touching the network, so the first page can draw at once.
 #[tauri::command(async)]
-pub fn library(s: tauri::State<'_, State>) -> Value {
-    s.read_library()
+pub fn library(s: tauri::State<'_, State>) -> Result<Value, String> {
+    s.check_signed_in()?;
+    Ok(s.read_library())
 }
 
 /// Mirrors the user's Trakt library to disk, refetching only when Trakt reports new activity.
 #[tauri::command]
 pub async fn sync(s: tauri::State<'_, State>) -> Result<Value, String> {
+    s.require_user().await?;
     if s.access_token().await?.is_none() {
         return Ok(Value::Null);
     }
@@ -562,7 +627,7 @@ pub async fn sync(s: tauri::State<'_, State>) -> Result<Value, String> {
     if s.tokens.lock().await.is_none() {
         return Ok(Value::Null);
     }
-    std::fs::write(&s.library_path, serde_json::to_vec(&lib).map_err(err)?).map_err(err)?;
+    std::fs::write(s.library_path(), serde_json::to_vec(&lib).map_err(err)?).map_err(err)?;
     Ok(lib)
 }
 
@@ -570,6 +635,7 @@ pub async fn sync(s: tauri::State<'_, State>) -> Result<Value, String> {
 /// and again while `complete` is false. A failure leaves stored data alone, and the next call retries.
 #[tauri::command]
 pub async fn history_sync(s: tauri::State<'_, State>) -> Result<Value, String> {
+    s.require_user().await?;
     if s.access_token().await?.is_none() {
         return Ok(json!({ "synced": 0, "total": 0, "complete": true }));
     }

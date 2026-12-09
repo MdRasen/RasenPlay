@@ -12,9 +12,9 @@ const usableSources = () => RATING_SOURCES.filter(s => usableRating(s.key));
 const needsMdb = keys => mdb.connected && keys.some(k => k && k !== 'nanocrowd' && k !== 'trakt');
 
 function getCardRating() {
-  try { return localStorage.getItem('card-rating') ?? 'nanocrowd'; } catch { return 'nanocrowd'; }
+  return prefGet('card-rating') ?? 'nanocrowd';
 }
-const setCardRating = key => { try { localStorage.setItem('card-rating', key); } catch {} };
+const setCardRating = key => prefSet('card-rating', key);
 // What a card shows: the sort's source, else the person's choice, else Nanocrowd when that choice needs a key that's gone.
 function cardSource() {
   const pick = (filterKinds.rank && currentRank().sort) || getCardRating();

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rasenplay-accounts",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-06",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rasenplay-accounts",
+      "database_id": "3e5c6ed8-a419-4bf3-b7a3-6df8b9ed756d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "workers_dev": true
+}

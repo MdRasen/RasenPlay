@@ -1,23 +1,23 @@
 # Terms of Use
 
-Last updated: 2 November 2026
+Last updated: 9 December 2026
 
 By installing or using RasenPlay, you agree to these terms. If you don't agree, don't use the app.
 
 ## What RasenPlay is
 
-RasenPlay is free, open-source desktop software. It shows movie and TV information from TMDB, connects to your Trakt account, and can open video pages from servers that you add yourself.
+RasenPlay is free, open-source desktop software. It shows movie and TV information from TMDB, connects to your Trakt account, and can open video pages from servers that an admin sets up for the app.
 
 RasenPlay doesn't host, store, supply or recommend any video. It includes no video servers.
 
 ## Your responsibilities
 
-- Only add and use video servers that you have the right to use.
+- Only add video servers that you have the right to use (admins do this for everyone), and only use servers you are allowed to use.
 - Follow copyright law and the laws of your country.
 - Follow the terms of each service you connect to, including [TMDB](https://www.themoviedb.org/api-terms-of-use), [Trakt](https://trakt.tv/terms) and, if you add a key, [MDBList](https://mdblist.com/).
 - Don't use RasenPlay to access, copy or share content without permission from its rights holder.
 
-You alone are responsible for the servers you add and for what you do with them. The maintainers don't control or review those servers.
+The admin who adds video servers is responsible for them and for what they are used with. The maintainers don't control or review those servers.
 
 ## Third-party services
 

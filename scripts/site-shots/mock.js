@@ -22,6 +22,13 @@
   };
 
   const user = { user: { username: 'rasenplay', name: 'Alex Vance', vip: false, images: { avatar: { full: '' } } }, limits: { watchlist: { item_count: 100 }, list: { count: 2, item_count: 100 } } };
+  const authUser = { id: '8f1c2a3e-1111-4222-8333-944455556666', username: 'alex', displayName: 'Alex Vance', role: 'admin', active: true, avatar: 'aurora', mustChangePassword: false, createdAt: 0, lastLoginAt: null };
+  const otherUser = { ...authUser, id: '3c4d5e6f-7777-4888-9999-aaaabbbbcccc', username: 'sam', displayName: 'Sam Rivera', role: 'user', active: true, avatar: 'tide', lastLoginAt: 1764547200 };
+  // The account server's admin sets these once; the screenshots use the local mock server for playback.
+  const serverPresets = [
+    { name: 'My server', movie: `${location.origin}/embed/movie/{tmdb_id}`, tv: `${location.origin}/embed/tv/{tmdb_id}/{season}/{episode}`, note: '1080p', accent: '#2563eb' },
+    { name: 'Backup', movie: `${location.origin}/embed/m/{tmdb_id}`, tv: `${location.origin}/embed/t/{tmdb_id}/{season}/{episode}`, note: 'Slower, more languages' },
+  ];
   const lib = {
     activities: { all: 'x' },
     watched_movies: movies.slice(9, 12).map(m => ({ movie: m })),
@@ -79,6 +86,19 @@
 
   const invoke = async (cmd, a = {}) => {
     switch (cmd) {
+      case 'auth_state': return { serverUrl: 'https://accounts.rasenplay.app', user: window.__signedOut ? null : authUser, expiresAt: 0, offline: false, servers: serverPresets };
+      case 'auth_validate': return { user: authUser, expiresAt: 0, offline: false, servers: serverPresets };
+      case 'auth_login': return { user: authUser, expiresAt: 0, offline: false, servers: serverPresets };
+      case 'auth_set_server': return { serverUrl: 'https://accounts.rasenplay.app' };
+      case 'auth_logout': return null;
+      case 'auth_servers': return { servers: serverPresets, updatedAt: 0 };
+      case 'auth_save_servers': return { servers: a.servers ?? [], updatedAt: 0 };
+      case 'auth_update_profile': return { user: { ...authUser, displayName: a.displayName, avatar: a.avatar } };
+      case 'auth_change_password': return { user: authUser };
+      case 'auth_admin_list_users': return { users: [authUser, otherUser] };
+      case 'auth_admin_create_user': return { user: otherUser, generatedPassword: 'RzExampleGenerated99a9' };
+      case 'auth_admin_update_user': return { user: otherUser };
+      case 'auth_admin_reset_password': return { ok: true, generatedPassword: 'RzExampleGenerated99a9' };
       case 'status': return window.__signedOut ? null : user;
       case 'library': case 'sync': return lib;
       case 'avatar': throw new Error('no avatar');
@@ -101,5 +121,7 @@
     }
   };
   const win = { setFullscreen: async () => {}, isFullscreen: async () => false };
+  // Lets the screenshot script write preferences under the same per-account keys the app reads.
+  window.__mockAccountId = authUser.id;
   window.__TAURI__ = { core: { invoke }, window: { getCurrentWindow: () => win }, event: { listen: async () => () => {} }, opener: { openUrl: async () => {} } };
 })();

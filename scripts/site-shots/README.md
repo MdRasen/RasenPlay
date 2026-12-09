@@ -2,6 +2,10 @@
 
 The website and README use screenshots of the real app, signed in to a real Trakt account. `capture.mjs` takes them from a running debug build over the DevTools protocol, with no extra dependencies (Node 22 or later).
 
+RasenPlay now needs an account on an admin-run server. For screenshots, either run one locally
+(`cd server && npm run db:migrate:local && npm run dev`, then point the app at `http://localhost:8787` and sign in
+with the seeded admin) or use the mocked `shoot.js` below, which needs no server or keys.
+
 1. Close RasenPlay, then start a debug build with its own data folder and WebView2 profile. `RASENPLAY_DATA_DIR` makes the debug build refuse Trakt writes, so nothing changes on the account.
 
    ```bash
@@ -10,10 +14,12 @@ The website and README use screenshots of the real app, signed in to a real Trak
      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 ./target/debug/rasenplay.exe
    ```
 
-2. Set the wide rail and a server for the player shot, then reload. A trailer works too, since RasenPlay ships with no video servers:
+   Sign in to the account server, then connect Trakt and let the library sync.
+
+2. Set the wide rail, then reload. The player shot needs a shared video server preset on the account server; without one RasenPlay shows a trailer instead. Preferences belong to the signed-in account, so address them through `document.body.dataset.account`:
 
    ```bash
-   node scripts/site-shots/capture.mjs eval "localStorage.setItem('rail','wide'); localStorage.setItem('mode','media'); localStorage.setItem('sources', JSON.stringify([{name:'Trailers', movie:'https://www.youtube-nocookie.com/embed/bR2i8-z_fvc', tv:'https://www.youtube-nocookie.com/embed/bR2i8-z_fvc'}])); location.reload()"
+   node scripts/site-shots/capture.mjs eval "const k = n => 'u:' + document.body.dataset.account + ':' + n; localStorage.setItem('rail','wide'); localStorage.setItem(k('mode'),'media'); location.reload()"
    ```
 
 3. Wait until Profile no longer says it's copying your Trakt history, then go to each page and save it. Move the mouse to a corner first (CDP `Input.dispatchMouseEvent`), or the card under it shows its hover outline:

@@ -120,7 +120,7 @@ async function releasesPage(into) {
 
 function homeRowDefs(signedIn) {
   return signedIn
-    ? [continueRow(), startRow(), calendarRow(), recommendedRow('#/discover/recommended'), historyRow(), recentRow()]
+    ? [recentRow(), continueRow(), startRow(), calendarRow(), recommendedRow('#/discover/recommended'), historyRow()]
     : [recentRow(), chart('Trending', 'trending', watchers, '#/discover/trending'), chart('Popular', 'popular', null, '#/discover/popular'), chart('Most anticipated', 'anticipated', anticipated, '#/discover/anticipated')];
 }
 

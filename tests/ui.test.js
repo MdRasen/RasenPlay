@@ -1,7 +1,7 @@
 // Run: node --test tests/ui.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { rankScore, rankValue, RATING_SOURCES, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb } = require('../ui/lib.js');
+const { rankScore, rankValue, RATING_SOURCES, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, nextEpisodeMap, startWatching, runtimeText, statusTag, navFor, modeOf, scopedKey, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb } = require('../ui/lib.js');
 
 test('norm', () => {
   const ids = { trakt: 1, tmdb: 272 };
@@ -144,6 +144,17 @@ test('startWatching hides what is unreleased or already started', () => {
   assert.deepEqual(startWatching([out, soon, noDate, newShow, started], '2026-11-03', new Set([5])), [out, newShow]);
 });
 
+test('nextEpisodeMap ignores watchlisted shows that were never played', () => {
+  const progress = (id, extra) => ({ show: { ids: { tmdb: id } }, progress: { completed: 0, last_watched_at: null, stats: { play_count: 0 }, next_episode: { season: 1, number: 1 }, ...extra } });
+  const watchlisted = progress(1, {});
+  const watched = progress(2, { completed: 1, last_watched_at: '2026-01-01T00:00:00.000Z', stats: { play_count: 1 }, next_episode: { season: 1, number: 2 } });
+  const played = progress(3, { last_watched_at: '2026-02-01T00:00:00.000Z', next_episode: { season: 2, number: 5 } });
+  const done = progress(4, { completed: 3, last_watched_at: '2026-01-01T00:00:00.000Z', next_episode: null });
+  const reset = progress(5, { completed: 1, last_watched_at: '2026-01-01T00:00:00.000Z', reset_at: '2026-02-01T00:00:00.000Z' });
+  assert.deepEqual([...nextEpisodeMap([watchlisted, watched, played, done, reset])], [[2, [1, 2]], [3, [2, 5]]]);
+  assert.deepEqual([...nextEpisodeMap(null)], []);
+});
+
 test('historyBody says what was watched and when', () => {
   assert.deepEqual(historyBody({ type: 'movie', id: 1 }), { movies: [{ ids: { tmdb: 1 } }] });
   assert.deepEqual(historyBody({ type: 'movie', id: 1 }, 'released'), { movies: [{ ids: { tmdb: 1 }, watched_at: 'released' }] });
@@ -193,6 +204,8 @@ test('parseSources', () => {
   assert.throws(() => parseSources('X | https://h/m | https://h/{tmdb_id}'), /Bad source/);
   assert.throws(() => parseSources('X | https://h/{tmdb_id}'), /Bad source/);
   assert.throws(() => parseSources('X | javascript:alert(1) | https://h/{tmdb_id}'), /Bad source/);
+  assert.throws(() => parseSources(`${'N'.repeat(51)} | https://h/{tmdb_id} | https://h/t/{tmdb_id}/{season}/{episode}`), /Bad source/);
+  assert.throws(() => parseSources(source(` | ${'n'.repeat(81)}`)), /at most 80 characters/);
 });
 
 test('per-server note and accent', () => {
@@ -240,6 +253,8 @@ test('buildServer rejects bad input with a helpful message', () => {
   assert.throws(() => buildServer(form({ movie: 'http://h.test/{tmdb_id}' })), /path or an https/);
   assert.throws(() => buildServer(form({ movie: '/a b/{tmdb_id}' })), /spaces or \|/);
   assert.throws(() => buildServer(form({ name: 'a|b' })), /can't contain \|/);
+  assert.throws(() => buildServer(form({ name: 'N'.repeat(51) })), /at most 50 characters/);
+  assert.throws(() => buildServer(form({ note: 'n'.repeat(81) })), /at most 80 characters/);
   assert.throws(() => buildServer(form({ accent: 'red' })), /hex colour/);
 });
 
@@ -285,6 +300,7 @@ test('navFor picks the rail items for a route', () => {
   assert.deepEqual(navFor('lists', 'shared'), ['lists/shared', 'lists']);
   assert.deepEqual(navFor('watchlist'), ['watchlist']);
   assert.deepEqual(navFor('history'), ['history']);
+  assert.deepEqual(navFor('users'), ['settings']);
   for (const page of ['title', 'play', 'shows', 'movies', 'nope', 'constructor']) assert.deepEqual(navFor(page), []);
 });
 
@@ -537,6 +553,30 @@ test('the page scripts declare no top-level name twice', () => {
   assert.ok(files.length > 5);
   const all = files.map(f => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8')).join('\n;\n');
   assert.doesNotThrow(() => new (require('node:vm').Script)(all, { filename: 'page.js' }));
+});
+
+test('preferences are scoped to the signed-in account, except layout choices', () => {
+  assert.equal(scopedKey('sources', 'abc-123'), 'u:abc-123:sources');
+  assert.equal(scopedKey('home-rows-auth', 'abc-123'), 'u:abc-123:home-rows-auth');
+  assert.equal(scopedKey('sources', null), 'sources');
+  assert.equal(scopedKey('sources', ''), 'sources');
+  assert.equal(scopedKey('rail', 'abc-123'), 'rail');
+  assert.equal(scopedKey('filters-tab', 'abc-123'), 'filters-tab');
+  // Two accounts on one PC must not read each other's values.
+  assert.notEqual(scopedKey('server', 'one'), scopedKey('server', 'two'));
+});
+
+test('the avatar gallery matches the account server list', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const gallery = fs.readFileSync(path.join(__dirname, '../ui/avatars.js'), 'utf8');
+  const ui = [...gallery.matchAll(/\bid:\s*'([\w-]+)'/g)].map(m => m[1]);
+  const server = fs.readFileSync(path.join(__dirname, '../server/src/validate.ts'), 'utf8');
+  const start = server.indexOf('export const AVATARS');
+  const block = server.slice(start, server.indexOf('] as const', start));
+  const ids = [...block.matchAll(/"([\w-]+)"/g)].map(m => m[1]);
+  assert.ok(ui.length >= 8);
+  assert.deepEqual(ui, ids);
 });
 
 test('sorting weighs a rating by its votes, unless asked not to', () => {

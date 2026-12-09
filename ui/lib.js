@@ -22,12 +22,13 @@ function parseSources(text) {
     const parts = line.split('|').map(x => x.trim());
     const [name, movie, tv] = parts;
     const valid = u => /^https:\/\/\S+$/.test(u ?? '') && u.includes('{tmdb_id}');
-    if (!name || parts.length > 5 || !valid(movie) || !valid(tv)) {
-      throw new Error(`Bad source line: ${line}. Use: Name | https://…{tmdb_id}… | https://…{tmdb_id}…{season}…{episode}… | note | #rrggbb`);
+    if (!name || name.length > 50 || parts.length > 5 || !valid(movie) || !valid(tv)) {
+      throw new Error(`Bad source line: ${line}. Use: Name (50 characters or fewer) | https://…{tmdb_id}… | https://…{tmdb_id}…{season}…{episode}… | note | #rrggbb`);
     }
     let note, accent;
     if (parts.length >= 5) [note, accent] = [parts[3], parts[4]];
     else if (parts.length === 4) parts[3].startsWith('#') ? accent = parts[3] : note = parts[3];
+    if ((note ?? '').length > 80) throw new Error(`Bad source line: ${line}. The note can be at most 80 characters.`);
     if (accent !== undefined && !/^#[0-9a-f]{6}$/i.test(accent)) {
       throw new Error(`Bad accent on source line: ${line}. Use a hex colour like #2563eb.`);
     }
@@ -76,6 +77,8 @@ function buildServer({ link, movie, tv, name, note, accent }) {
   const base = url.origin + url.pathname.replace(/\/+$/, '');
   const [cleanName, cleanNote] = [name, note].map(x => (x ?? '').trim());
   if (cleanName.includes('|') || cleanNote.includes('|')) throw new Error("The name and note can't contain |.");
+  if (cleanName.length > 50) throw new Error('The name can be at most 50 characters.');
+  if (cleanNote.length > 80) throw new Error('The note can be at most 80 characters.');
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('The accent must be a hex colour like #2563eb.');
   return {
     name: cleanName || url.hostname.replace(/^www\./, ''),
@@ -251,6 +254,15 @@ function exactFirst(items, query) {
 const continueTime = x => x.progress?.last_watched_at ?? x.paused_at ?? '';
 const mergeContinue = (shows, movies) => [...shows, ...movies].sort((a, b) => continueTime(b).localeCompare(continueTime(a)));
 
+// /sync/progress/watched also lists shows that are only watchlisted: they get a next episode of S1E1 but no
+// play, so they must not count as started. A real play shows up as a last watch or completed episodes.
+const progressStarted = p => !p.progress?.reset_at && !!(p.progress?.last_watched_at || p.progress?.completed > 0);
+// Shows actually in progress, as show TMDB id -> [season, episode].
+function nextEpisodeMap(items) {
+  return new Map((items ?? []).filter(p => p.progress?.next_episode && p.show?.ids?.tmdb && progressStarted(p))
+    .map(p => [p.show.ids.tmdb, [p.progress.next_episode.season, p.progress.next_episode.number]]));
+}
+
 // Start Watching is the watchlist without what isn't out yet or has already been started. showsInProgress holds TMDB ids.
 function startWatching(items, today, showsInProgress) {
   return items.filter(x => {
@@ -319,7 +331,7 @@ function validProgress(p, runtimeMinutes) {
 // The rail items a route highlights, the exact one first. Title and player pages belong to none.
 const RAIL_ITEMS = {
   '': [''], search: ['search'], progress: ['progress', ''], calendar: ['calendar', ''], discover: ['discover'],
-  lists: ['lists'], list: ['lists'], watchlist: ['watchlist'], history: ['history'], library: ['library'], settings: ['settings'], hidden: ['settings'], profile: ['profile'],
+  lists: ['lists'], list: ['lists'], watchlist: ['watchlist'], history: ['history'], library: ['library'], settings: ['settings'], hidden: ['settings'], profile: ['profile'], users: ['settings'],
 };
 function navFor(page, sub) {
   if (page === 'discover' && sub) return sub === 'recommended' ? ['discover/recommended', ''] : [`discover/${sub}`, 'discover'];
@@ -329,6 +341,11 @@ function navFor(page, sub) {
 
 const MODES = ['media', 'show', 'movie'];
 const modeOf = m => MODES.includes(m) ? m : 'media';
+
+// Most preferences belong to the signed-in account, so two people on one PC keep their own.
+// Layout choices stay global: they describe the window, not the person.
+const GLOBAL_PREFS = ['rail', 'filters-tab'];
+const scopedKey = (key, userId) => !userId || GLOBAL_PREFS.includes(key) ? key : `u:${userId}:${key}`;
 
 // Filters. The state is { param: value } exactly as the API takes it, so a preset is expanded when it's picked.
 // Facts from the 2026-11-03 probe: `statuses` works and `status` is ignored; parental filters only take numeric ranges.
@@ -741,4 +758,4 @@ function playerMediaPrefs(detail) {
   return { audio, subtitle: [...LANG_ALIASES.en] };
 }
 
-if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, airingTodayMap, playerMediaPrefs, isEpisodeReleased, mergeEpisodeAirTimes, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, startWatching, runtimeText, statusTag, navFor, modeOf, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, MOBILE_RACE_SERVERS, isMobileAgent, raceLimit, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };
+if (typeof module !== 'undefined') module.exports = { rankScore, rankValue, RATING_SOURCES, ratingSource, freeRating, ratingsOf, ratingText, ratingTitle, compactNumber, rankSpec, rankActive, rankSources, rankItems, mergeSimilar, cloudLayout, validProgress, playedNote, historyBody, youtubeKey, pickTrailer, newestCredits, newestTmdbCredits, homeRowPrefs, CATEGORIES, categoryQuery, formatCategoryTotal, listShareUrl, airingTodayMap, playerMediaPrefs, isEpisodeReleased, mergeEpisodeAirTimes, isoDate, shortDate, fullDate, addDays, weekStart, sortValue, hasEnded, sortLists, exactFirst, streakFrom, weekHeatmap, durationText, recentMonths, mergeContinue, nextEpisodeMap, startWatching, runtimeText, statusTag, navFor, modeOf, scopedKey, GLOBAL_PREFS, FILTERS, decadeOptions, cleanFilters, filterQuery, filterCount, addQuery, fitsSimple, scrollTarget, DEFAULT_SOURCES, QUALITIES, qualityOf, RACE_MAX_SERVERS, MOBILE_RACE_SERVERS, isMobileAgent, raceLimit, RACE_TIMEOUT_MS, raceTargets, raceEarlyDone, esc, safeDecode, parseSources, formatSources, fillTemplate, buildServer, splitServer, serverAfterRemove, betterServer, MOVIE_STRUCTURES, TV_STRUCTURES, episodeAfter, norm, normTmdb };

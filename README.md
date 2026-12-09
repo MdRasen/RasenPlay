@@ -4,29 +4,29 @@
 [![Latest release](https://img.shields.io/github/v/release/MdRasen/RasenPlay)](https://github.com/MdRasen/RasenPlay/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-RasenPlay is a lightweight Windows app for browsing movies and TV shows and keeping your [Trakt](https://trakt.tv) history up to date. It can also play video in a built-in player from servers you add yourself.
+RasenPlay is a lightweight Windows app for browsing movies and TV shows and keeping your [Trakt](https://trakt.tv) history up to date. It can also play video in a built-in player from the video servers your admin sets up.
 
 **[Download for Windows](https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe)** · [Website](https://rasenplay.app) · [All releases](https://github.com/MdRasen/RasenPlay/releases)
 
-> **RasenPlay doesn't host, store or serve any content.** It includes no video servers. It only shows information from TMDB, Trakt and Nanocrowd, and opens servers you add yourself. See the [Terms of Use](TERMS.md).
+> **RasenPlay doesn't host, store or serve any content.** It includes no video servers. It only shows information from TMDB, Trakt and Nanocrowd, and opens the video servers your admin sets up. See the [Terms of Use](TERMS.md).
 
 <p align="center">
-  <img src="site/public/shots/home-1440.webp" width="900" alt="RasenPlay's Home page with Continue Watching and Start Watching rows">
+  <img src="site/public/shots/home-1440.webp" width="900" alt="RasenPlay's Home page with Recently played leading, then Continue Watching and Start Watching rows">
 </p>
 
 ## Screenshots
 
-These are the real app, signed in to a real Trakt account.
+These are rendered from the real app with sample library data.
 
 | Title page | Player |
 |---|---|
-| <img src="site/public/shots/title-960.webp" alt="Inception's title page with its play button and a word cloud of its vibes"> | <img src="site/public/shots/player-960.webp" alt="The player with the episode menu open"> |
+| <img src="site/public/shots/title-960.webp" alt="A show's title page with its play button and a word cloud of its vibes"> | <img src="site/public/shots/player-960.webp" alt="The player with the episode menu open"> |
 | **Stats** | **Discover** |
 | <img src="site/public/shots/profile-960.webp" alt="The Profile page with totals, top genres, ratings and activity"> | <img src="site/public/shots/discover-960.webp" alt="Discover with Trending, Releases and Anticipated rows"> |
 | **Ctrl+K palette** | **Filters** |
-| <img src="site/public/shots/palette-960.webp" alt="The Ctrl+K palette searching for 'breaking'"> | <img src="site/public/shots/filters-960.webp" alt="The filter drawer beside Discover"> |
+| <img src="site/public/shots/palette-960.webp" alt="The Ctrl+K palette searching for 'the'"> | <img src="site/public/shots/filters-960.webp" alt="The filter drawer beside Discover"> |
 
-The player shows a trailer because RasenPlay ships with no video servers.
+The player shot plays from a mock video server, so nothing external is loaded.
 
 ## Features
 
@@ -34,17 +34,18 @@ The player shows a trailer because RasenPlay ships with no video servers.
 - **Find anything:** press **Ctrl+K** to jump to a page or title, or search movies, shows, people and lists.
 - **See the details:** seasons and episodes, movie collections/franchises, cast and person pages (with TMDB fallback when signed out or Trakt is unavailable), and one More like this row that mixes Nanocrowd's similar titles with Trakt's Related.
 - **Refresh anytime:** refresh metadata on any title or person page without clearing your whole cache.
-- **Customize Home:** show, hide, or reorder sections on your Home page from Home or Settings.
+- **Customize Home:** show, hide, or reorder sections on your Home page from Home or Settings. Recently played starts at the top.
 - **See the ratings:** Nanocrowd's audience rating on every card with no setup. Add your own free [MDBList](https://mdblist.com/preferences/#api) key in Settings for IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and TMDB too, plus the RasenPlay score, the average of them all. Settings shows how many MDBList requests are left today.
 - **Sort and filter by rating:** order any page or row of titles, Home included, by any of those ratings, or keep only the ones within a range, such as IMDb 7.5 and up. The sort menu sits in the top bar on every page, the ranked titles are numbered, and a rating from few votes counts for less, as on IMDb's Top 250. It all happens on your PC, over the first 300 titles of a page.
 - **Browse by vibe:** Nanocrowd's genres with the mood words viewers use for them, plus each movie's and show's vibe tags and titles that feel like it.
 - **Track with Trakt:** continue watching, calendar, watchlist, history, library, progress, your lists, ratings, favorites, notes and recommendations, plus **Airing today** highlights and filters for shows with new episodes today. Only released episodes (checked against broadcast time) appear in Seasons and the player.
+- **Private accounts:** your admin creates an account for you on your own RasenPlay account server. Sign-in is required, each account keeps its own Trakt connection, history, cache and preferences, your admin sets the shared video servers once, and an account can be deactivated without deleting anything on your PC.
 - **See your stats:** totals, top genres, ratings, activity and a watching streak, worked out on your PC with no VIP needed. They work offline too.
 - **Stay in control:** nothing is marked as watched until you ask, with no check-ins or scrobbling.
 - **Recently played:** your own list and progress, kept on your PC and separate from Trakt. Progress shows when the player exposes its video.
 - **Fast and offline-friendly:** TMDB, Trakt and Nanocrowd responses are cached in a local SQLite database, and MDBList's ratings for 8 hours.
 - **Move around a show:** switch seasons and jump straight to any episode from the player.
-- **Use your own servers:** add as many as you like with custom colour badges and notes, and switch between them while watching. Auto races up to 6 servers, picks the sharpest, and remembers it for each title.
+- **Shared video servers:** your admin adds them once for everyone, with custom colour badges and notes, and you pick which one to start with. Switch between them while watching; Auto races up to 6 servers, picks the sharpest, and remembers it for each title.
 - **Finish and record:** near the end of a movie or episode, RasenPlay offers to add it to your Trakt history. Nothing is sent unless you press it.
 - **Find more info:** links to IMDb, Letterboxd, TMDB, Rotten Tomatoes, Metacritic and Trakt.
 - **Watch distraction-free:** dock the **in-app Mini-Player** to keep watching while browsing inside RasenPlay, or use fullscreen (`F11`) while pop-ups from embedded pages stay blocked.
@@ -60,16 +61,29 @@ The installer isn't code-signed yet, so Windows SmartScreen may warn you. To con
 
 ## How to use
 
+### Sign in
+
+RasenPlay needs an account on an account server. There is no self-registration: an admin creates the
+account and gives you its username and password. Official builds already point at their server; if you
+run your own, choose **Change server** on the sign-in screen and enter its address.
+
+1. If the sign-in screen shows another server, choose **Change server** and enter your address, such as `https://accounts.example.com`.
+2. Sign in with the username and password your admin gave you.
+3. If the account is new or its password was reset, choose a new password when asked.
+
+Sessions stay valid for 30 days and keep working offline for up to 7 days after the last check with the server.
+Self-hosting the server is described in [`server/README.md`](server/README.md).
+
 ### Connect Trakt (optional)
 
-1. Open **Settings** and choose **Sign in with Trakt**.
+1. Open **Settings** and choose **Connect Trakt**.
 2. Enter the code shown in the app on the Trakt page that opens. The code is copied for you.
 
-You can browse without an account. Signing in adds your watchlist, lists, recommendations and tracking.
+Trakt adds your watchlist, lists, recommendations and tracking. The catalog itself works without it.
 
-### Add a video server
+### Set up video servers (admin)
 
-Open **Settings**, go to **Video servers**, and fill in the form. Only add servers you have the right to use.
+Video servers are shared by every account, so only an admin can change them. Open **Settings → Video servers** and fill in the form. Only add servers you have the right to use.
 
 You need three things:
 
@@ -79,11 +93,13 @@ You need three things:
 
 The form suggests common structures and shows example links before you save. A name, note and accent colour are optional.
 
-To back up your list or add several servers at once, choose **Edit as text**, with one server per line:
+To add several servers at once, choose **Edit as text**, with one server per line:
 
 ```text
 My server | https://example.com/movie/{tmdb_id} | https://example.com/tv/{tmdb_id}/{season}/{episode} | Home server | #e5484d
 ```
+
+Everyone else sees the list read-only and chooses which server RasenPlay starts with. Changes reach other accounts at their next launch, or when they open Settings → Video servers.
 
 ### Watch and track
 
@@ -113,6 +129,7 @@ flowchart LR
 
   subgraph Rust["Backend: src-tauri/src (Tauri commands)"]
     Main["main.rs<br/>tmdb, art,<br/>window lockdown"]
+    Auth["auth.rs<br/>session and login gate"]
     Trakt["trakt.rs<br/>sign-in, writes, avatar,<br/>library and history sync"]
     Nano["nanocrowd.rs<br/>guest token, catalog,<br/>vibes, similar titles, rating index"]
     Rate["ratings.rs<br/>ratings for cards and titles,<br/>MDBList key and quota"]
@@ -126,10 +143,13 @@ flowchart LR
   Pages --> Lib
   Cards --> Ratings
   Core -- "invoke()" --> Main
+  Core -- "invoke()" --> Auth
   Core -- "invoke()" --> Trakt
   Core -- "invoke()" --> Nano
   Ratings -- "invoke()" --> Rate
   Rate --> Nano
+  Auth --> Trakt
+  Auth --> Accounts(["Your account server"])
   Main --> Db
   Trakt --> Db
   Nano --> Db
@@ -138,14 +158,15 @@ flowchart LR
   Main --> TMDB(["TMDB API"])
   Trakt --> TraktAPI(["Trakt API"])
   Nano --> NC(["Nanocrowd API"])
-  Player -. "iframe" .-> Servers(["Your video servers"])
+  Player -. "iframe" .-> Servers(["Shared video servers"])
 ```
 
+- **Accounts:** the app signs in to an admin-run Cloudflare Worker (in `server/`, with its own [README](server/README.md)). `auth.rs` keeps the session and attaches that account's data folder before the first page; every other data command refuses to run without it, so each account keeps its own Trakt connection, history, cache and preferences. The server stores account details and the admin's shared video server presets, never Trakt tokens or watch history.
 - **Browsing:** a page asks `core.js` for data, which calls the `tmdb` or `trakt` command. `db.rs` returns a fresh cached answer, or fetches one and keeps it, and falls back to an old copy when you're offline. Home, Discover charts, and Search also fall back to TMDB automatically if Trakt isn't configured or is unavailable. `tmdb_fetch` supports both TMDB v3 API keys and v4 Read Access Tokens.
 - **Trakt:** signing in uses a device code, tokens live in Windows Credential Manager, and writes are sent at most once a second. A copy of your history in SQLite powers Profile stats without VIP.
 - **Nanocrowd:** a title's vibes, similar titles and audience rating come from Nanocrowd's catalog, matched to TMDB by title, year and IMDb id. Cards get their rating from an index of its 25 genre lists, rebuilt weekly. Its guest token is saved and renewed only when refused.
 - **Ratings:** `ratings.rs` answers for up to 100 cards at a time: Nanocrowd from that index, and every other source from MDBList in one batch request per 100 titles, once you've added a key. The key lives in Windows Credential Manager, and only TMDB ids are sent. Sorting and filtering by rating runs in the page, on the numbers it got back.
-- **Playing:** the player loads your server in an iframe it can't read, so tracking stays manual. A script injected into the player's frames blocks ads and reports progress for Recently played. Auto mode races up to 6 servers (`12s` window, finishing early when all report) and remembers the sharpest per title.
+- **Playing:** the player loads the shared server you picked in an iframe it can't read, so tracking stays manual. A script injected into the player's frames blocks ads and reports progress for Recently played. Auto mode races up to 6 servers (`12s` window, finishing early when all report) and remembers the sharpest per title.
 
 ## Build from source
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RasenPlay: Movie and TV Tracker for Windows with Trakt Sync</title>
-  <meta name="description" content="RasenPlay is a free, open-source Windows app to browse movies and TV shows, sync your Trakt history, see your stats and play from servers you add yourself. No telemetry.">
+  <meta name="description" content="RasenPlay is a free, open-source Windows app to browse movies and TV shows, sync your Trakt history, see your stats and play from the video servers your admin sets up. No telemetry.">
   <link rel="canonical" href="https://rasenplay.app/">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#13161d">
@@ -31,11 +31,11 @@
     "@type": "SoftwareApplication",
     "name": "RasenPlay",
     "url": "https://rasenplay.app/",
-    "description": "A free, open-source Windows app to browse movies and TV shows, sync your Trakt history and play from servers you add yourself.",
+    "description": "A free, open-source Windows app to browse movies and TV shows, sync your Trakt history and play from the video servers your admin sets up.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Windows 10, Windows 11",
     "processorRequirements": "x64",
-    "softwareVersion": "0.3.4",
+    "softwareVersion": "0.4.0",
     "downloadUrl": "https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe",
     "screenshot": "https://rasenplay.app/shots/home-1440.webp",
     "license": "https://github.com/MdRasen/RasenPlay/blob/main/LICENSE",
@@ -73,12 +73,12 @@
     <section class="hero">
       <div class="wrap hero-copy">
         <h1>A movie and TV tracker for Windows, with Trakt sync</h1>
-        <p class="lede">Browse what's on, keep your Trakt history in step and play from servers you add yourself. Nothing is marked as watched until you say so.</p>
+        <p class="lede">Browse what's on, keep your Trakt history in step and play from the video servers your admin sets up. Nothing is marked as watched until you say so.</p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
           <a class="btn" href="#tour">See the tour</a>
         </div>
-        <p class="fine">Version 0.3.4 · Free and open source · Windows 10 or 11, 64-bit · <a href="https://github.com/MdRasen/RasenPlay/releases">All releases</a></p>
+        <p class="fine">Version 0.4.0 · Free and open source · Windows 10 or 11, 64-bit · <a href="https://github.com/MdRasen/RasenPlay/releases">All releases</a></p>
       </div>
       <div class="wrap">
         <figure class="screen">
@@ -173,9 +173,9 @@
           <div><dt>Ratings &amp; local ranking</dt><dd>Nanocrowd ratings on every card, optional MDBList scores, and vote-weighted sorting right on your PC.</dd></div>
           <div><dt>Sync with Trakt</dt><dd>Up next, continue watching, watchlist, lists, history and recommendations, kept in step in the background.</dd></div>
           <div><dt>Marked only when you say</dt><dd>No check-ins and no scrobbling. Near the end of a video RasenPlay asks; your history changes only when you press it.</dd></div>
-          <div><dt>Bring your own servers</dt><dd>RasenPlay ships with none. Add the servers you have the right to use with custom colour tags; Auto picks the sharpest.</dd></div>
+          <div><dt>Shared video servers</dt><dd>Your admin sets them once for everyone. RasenPlay bundles none; each one gets custom colour tags, and Auto picks the sharpest.</dd></div>
           <div><dt>Fast and offline-ready</dt><dd>Pages come from a local cache first, so they open instantly and still work when the network doesn't.</dd></div>
-          <div><dt>Private &amp; open source</dt><dd>No accounts, analytics or telemetry of its own. MIT licensed, with the code and releases on GitHub.</dd></div>
+          <div><dt>Private &amp; open source</dt><dd>No analytics or telemetry, and accounts run on your own server. MIT licensed, with the code and releases on GitHub.</dd></div>
         </dl>
       </div>
     </section>
@@ -187,8 +187,9 @@
         </header>
         <ol class="steps">
           <li><h3>Install</h3><p>Download the installer and run it. It adds Microsoft's WebView2 runtime if your PC needs it.</p></li>
-          <li><h3>Connect Trakt</h3><p>Sign in with a short code to bring in your library. It's optional, so you can browse without an account.</p></li>
-          <li><h3>Add a server</h3><p>RasenPlay includes none. Add yours in Settings with its link and how its addresses are built.</p></li>
+          <li><h3>Sign in</h3><p>Sign in with the account your admin created. There is no self-registration. Official builds already know the server; if you host your own, choose <b>Change server</b> first.</p></li>
+          <li><h3>Connect Trakt</h3><p>Optional: sign in with a short code to bring in your library, recommendations and watch tracking.</p></li>
+          <li><h3>Add servers (admin)</h3><p>RasenPlay includes none. An admin adds them once in Settings for everyone, with each server's link and how its addresses are built. Everyone else just picks a default.</p></li>
         </ol>
       </div>
     </section>
@@ -198,12 +199,13 @@
         <header class="section-head">
           <h2 id="faq-title">FAQ</h2>
         </header>
-        <details><summary>Does RasenPlay include movies or TV shows?</summary><p>No. RasenPlay doesn't host or supply video and includes no video servers. It shows information from TMDB, Trakt and Nanocrowd and can open servers you add yourself. You're responsible for making sure you have the right to use them.</p></details>
+        <details><summary>Does RasenPlay include movies or TV shows?</summary><p>No. RasenPlay doesn't host or supply video and includes no video servers. It shows information from TMDB, Trakt and Nanocrowd and can open the video servers your admin sets up. The admin is responsible for making sure they have the right to use them.</p></details>
         <details><summary>Is it free?</summary><p>Yes. RasenPlay is free and open source under the MIT License.</p></details>
-        <details><summary>Do I need a Trakt account?</summary><p>No, you can browse without one. You need a free Trakt account for your library, recommendations, stats and watch tracking. Trakt VIP isn't needed.</p></details>
+        <details><summary>Do I need a RasenPlay account?</summary><p>Yes. An admin creates accounts on your own RasenPlay account server, so ask them for its address and your sign-in details. Each account keeps its own Trakt connection, history, cache and preferences on its device; the admin's shared video servers are the same for everyone.</p></details>
+        <details><summary>Do I need a Trakt account?</summary><p>No. Trakt is optional and adds your library, recommendations, stats and watch tracking. It needs a free Trakt account; Trakt VIP isn't needed.</p></details>
         <details><summary>Why does Windows show a warning when I install it?</summary><p>The installer isn't code-signed yet, so SmartScreen may warn you. To continue, choose More info, then Run anyway. Each release lists a SHA-256 checksum you can verify first.</p></details>
         <details><summary>Does it work on Mac or Linux?</summary><p>Not at the moment. RasenPlay runs on 64-bit Windows 10 and 11.</p></details>
-        <details><summary>Are the screenshots real?</summary><p>Yes. They're rendered directly from RasenPlay's live interface with sample library data. RasenPlay itself ships with no video servers.</p></details>
+        <details><summary>Are the screenshots real?</summary><p>Yes. They're rendered directly from RasenPlay's live interface with sample library data. RasenPlay itself bundles no video servers.</p></details>
       </div>
     </section>
 
@@ -211,7 +213,7 @@
       <div class="wrap closing-inner">
         <div>
           <h2>Download RasenPlay</h2>
-          <p>Version 0.3.4 for Windows 10 and 11. Free, open source, about a minute to install.</p>
+          <p>Version 0.4.0 for Windows 10 and 11. Free, open source, about a minute to install.</p>
         </div>
         <a class="btn primary" href="https://github.com/MdRasen/RasenPlay/releases/latest/download/RasenPlay-Setup-x64.exe"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
       </div>

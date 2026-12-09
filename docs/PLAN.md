@@ -169,7 +169,7 @@ Links: IMDb from `imdb_id`. Rotten Tomatoes, Metacritic and Trakt come from Wiki
 Trakt's policy allows combining scores only if the app labels the result as its own combined score and names the sources. The RasenPlay score does both: it is labeled as RasenPlay's, and its tooltip names every source in it.
 
 ## 6. Player and adblocking
-- **Player:** an iframe loading user-configured URL templates (`{tmdb_id}`, `{season}`, `{episode}`). No sources are bundled. TMDB "where to watch" and trailers are shown on every detail page.
+- **Player:** an iframe loading admin-configured URL templates (`{tmdb_id}`, `{season}`, `{episode}`). No sources are bundled. TMDB "where to watch" and trailers are shown on every detail page.
 - **Adblock A (recommended):** uBlock Origin Lite through `browser_extensions_enabled(true)` + `extensions_path(...)`.
 - **Adblock B (fallback):** Brave's `adblock` crate in WebView2's `WebResourceRequested` event, using the iframe-aware filter API (`RequestSourceKinds`).
 - **Always:**
@@ -178,7 +178,7 @@ Trakt's policy allows combining scores only if the app labels the result as its 
   - Remote content never gets IPC capabilities.
 
 ### Distribution (checked 2026-11-02)
-- **Servers:** release builds include no video servers (`DEFAULT_SOURCES` is empty), which keeps §8's "nothing bundled" decision. Users add their own in Settings.
+- **Servers:** release builds include no video servers (`DEFAULT_SOURCES` is empty), which keeps §8's "nothing bundled" decision. An admin adds the group's shared servers in Settings, and the account server hands them to every account.
 - **Installer:** `cargo tauri build --bundles nsis` with the default WebView2 `downloadBootstrapper` mode, which adds about 0 MB but needs internet: https://tauri.app/distribute/windows-installer/. Crates.io's newest `tauri-cli` is a 3.x alpha, so the workflow pins `^2`.
 - **Website:** a static-assets Worker in `site/`, configured in `wrangler.jsonc` and deployed locally with `npx wrangler deploy`. `rasenplay.app` is attached as a Workers custom domain (`routes` with `custom_domain: true`), so Cloudflare creates the DNS record and certificate on deploy: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/. Static assets: https://developers.cloudflare.com/workers/static-assets/.
 - **Still needed:** TMDB's terms ask for its logo as well as the attribution text, and the app only shows the text.
@@ -257,12 +257,21 @@ Run tests with `cargo test` (in `src-tauri/`) and `node --test tests/ui.test.js`
 - Full table in `specs/002-trakt-design-parity/contracts/api-usage.md`.
 
 **Original options:**
-1. **Video sources:** user-configured templates, nothing bundled. TMDB and Trakt terms both forbid use in apps that promote piracy, and Trakt can revoke the client ID.
+1. **Video sources:** admin-configured templates, nothing bundled. TMDB and Trakt terms both forbid use in apps that promote piracy, and Trakt can revoke the client ID.
 2. **Frontend:** Svelte + TypeScript (recommended) or Leptos (all Rust).
 3. **Watch tracking:** manual "Mark watched" (chosen), estimated scrobble B, or real scrobble C later.
 4. **Adblock:** A, falling back to B if the test fails.
 5. **Ratings:** OMDb (needs a free key) plus Letterboxd as a link only.
 6. **External links:** system browser (recommended) or in-app.
+
+**Accounts (2026-12-08):** RasenPlay now needs an account on an admin-run Cloudflare Worker. No registration: `POST /v1/admin/users` is the only way to make one. The Worker (in `server/`) is identity only plus the shared video server presets, and the app keeps Trakt tokens, history, cache and personal preferences on the device. Per-user data lives in `users/<user-id>/`; the pre-accounts `library.json`, `rasenplay.sqlite3` and `trakt-*` credentials are left untouched and unused. Passwords use PBKDF2-SHA256 at 100,000 iterations through Web Crypto, the Workers maximum (OWASP's higher desktop figure isn't available there); D1 stores only SHA-256 hashes of opaque session tokens; five failed sign-ins per username and address lock that pair for 15 minutes. Sessions last 30 days, and a cached session works offline for 7 days after the last successful check. Details in `docs/ACCOUNTS.md`.
+
+**Shared video servers (2026-12-09):** the admin now manages one preset list for everyone (`GET`/`PUT /v1/servers`, stored in the Worker's `meta` table). Regular accounts see it read-only in Settings and choose their own default; only admins can add, edit or remove, and there is no fixed cap on how many presets the list holds. The list is cached in `account.json` for offline playback. The default Home order also puts Recently played first.
+- Cloudflare D1: https://developers.cloudflare.com/d1/
+- Wrangler configuration: https://developers.cloudflare.com/workers/wrangler/configuration/
+- Workers Vitest integration (with D1 migrations): https://developers.cloudflare.com/workers/testing/vitest-integration/
+- Web Crypto PBKDF2: https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveBits
+- OWASP password storage: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 
 ## Sources
 - Trakt guides and contracts (back developer.trakt.tv): https://github.com/trakt/trakt-api — `projects/developer/src/lib/guides/*.md`, `projects/api/src/contracts/{oauth,sync,scrobble,checkin}` (commit `3f7ea1a`, 2026-10-30)

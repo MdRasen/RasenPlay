@@ -1,6 +1,6 @@
 # RasenPlay Server Presets (Reference)
 
-Example third-party server URL templates for testing in **Settings → Video servers → Edit as text**. RasenPlay itself ships with no bundled video servers; only add servers you have the right to use.
+Example third-party server URL templates for an admin to add in **Settings → Video servers → Edit as text**. RasenPlay itself ships with no bundled video servers; only add servers you have the right to use. Every account on the account server gets the same list.
 
 ```text
 Vidy | https://www.vidy.st/movie/{tmdb_id}?autoplay=true | https://www.vidy.st/tv/{tmdb_id}/{season}/{episode}?autoplay=true | 1080p | #10b981

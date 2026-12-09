@@ -113,6 +113,11 @@ body:not(.rail-wide) .rail-sub-title { display: block; padding: 4px 9px 6px; col
 body:not(.rail-wide) .rail-sub .rail-item { padding: 0 9px; }
 #account { padding: 0 4px; }
 #account > .i { margin-left: 5px; }
+/* A saved session still works offline; a small dot on the account chip says so without hiding it. */
+#account.offline::after { content: ""; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--warn, #e2a33a); box-shadow: 0 0 0 2px var(--bg); }
+body:not(.rail-wide) #account { padding-right: 4px; }
+body:not(.rail-wide) #account.offline::after { top: 5px; right: 8px; }
 /* a narrow rail keeps its labels for screen readers. Search gets a tooltip, and a group's flyout names it */
 body:not(.rail-wide) #account .nav-label { display: none; }
 body:not(.rail-wide) .rail-parent .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -918,3 +923,57 @@ a.title-rating.main:hover { border-color: var(--accent-hover); }
 .home-row-move .icon-btn { width: 30px; height: 30px; }
 .home-row-move [data-move="-1"] .i { transform: rotate(180deg); }
 .home-row-move .icon-btn:disabled { opacity: .3; }
+/* Accounts: sign-in gate, avatars, and the admin Users page */
+#auth-screen { position: fixed; inset: 0; z-index: 100; overflow: auto; background:
+  radial-gradient(1100px 700px at 18% -10%, color-mix(in oklch, var(--accent) 22%, transparent), transparent),
+  radial-gradient(900px 600px at 92% 110%, color-mix(in oklch, #0ea5e9 15%, transparent), transparent), var(--bg); }
+.auth-wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px; padding: 32px max(16px, env(safe-area-inset-left)) calc(32px + env(safe-area-inset-bottom)); }
+.auth-brand { display: flex; align-items: center; gap: 12px; }
+.auth-brand b { display: block; font-size: 17px; letter-spacing: -.01em; }
+.auth-brand small { display: block; font-size: 12.5px; color: var(--muted); }
+.auth-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 22px;
+  color: #fff; background: linear-gradient(135deg, #38bdf8, #2563eb 55%, #1e3a8a); }
+.auth-card { width: min(420px, 100%); background: color-mix(in oklch, var(--surface) 82%, transparent); border: 1px solid var(--line);
+  border-radius: 20px; padding: 26px 24px; box-shadow: 0 24px 70px #0009; }
+.auth-card h1 { font-size: 22px; margin: 0 0 6px; }
+.auth-card > .muted { margin: 0 0 18px; font-size: 13.5px; }
+.auth-form { display: flex; flex-direction: column; gap: 2px; }
+.auth-form label { width: 100%; }
+.auth-form > .btn { margin-top: 8px; height: 44px; }
+.auth-form > .btn.primary { width: 100%; }
+.auth-help { margin: 16px 0 0; font-size: 12.5px; color: var(--muted); }
+.auth-hint { margin: 2px 0 6px; font-size: 12.5px; }
+.auth-error { margin: 6px 0 0; padding: 9px 12px; border-radius: 10px; font-size: 13px; color: var(--danger-text);
+  background: color-mix(in srgb, var(--danger, #ef4444) 14%, transparent); border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 40%, transparent); }
+.auth-links { margin-top: 16px; display: flex; justify-content: center; }
+.auth-actions { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+.link-btn { border: 0; background: none; padding: 0; height: auto; color: var(--accent-text); font-size: 13px; text-decoration: underline; }
+.link-btn:hover { background: none; }
+
+.avatar { background: linear-gradient(140deg, var(--av-a, var(--surface-3)), var(--av-b, var(--line-2))); color: #fff; }
+.avatar.medium { width: 44px; height: 44px; font-size: 18px; }
+.avatar-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; margin: 8px 0 4px; }
+.avatar-choice { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border-radius: 12px;
+  border: 1px solid var(--line); cursor: pointer; font-size: 12px; color: var(--muted); }
+.avatar-choice:hover { border-color: var(--line-2); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.avatar-choice.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.avatar-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.avatar-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.profile-username { margin: 2px 0 16px; font-size: 13px; }
+.server-address { overflow-wrap: anywhere; }
+
+.user-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.user-who { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
+.user-who b { font-size: 15px; }
+.user-who .muted { font-size: 13px; }
+.user-last { font-size: 12.5px; flex: 1 1 150px; }
+.role-badge, .status-badge { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+.role-badge.admin { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+.status-badge.on { color: #4ade80; border-color: color-mix(in srgb, #4ade80 45%, transparent); }
+.inline-field { display: flex; gap: 8px; align-items: center; }
+.inline-field input { flex: 1; min-width: 0; }
+.generated-password { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px; background: var(--surface);
+  border: 1px solid var(--line-2); border-radius: 10px; }
+.generated-password code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: none; font-size: 14px; }
+@media (max-width: 560px) { .generated-password { flex-direction: column; align-items: stretch; } }

@@ -270,19 +270,31 @@ Object.assign(pages, {
     const limits = user?.limits;
     const field = (title, help, control) => `<div class="field"><div><b>${title}</b><p class="muted">${help}</p></div>${control}</div>`;
     app.innerHTML = `<div class="page settings"><h1 class="sr-only">Settings</h1>
+      <section class="card" id="account-box">
+        <div class="card-head"><h2>RasenPlay account</h2><p class="muted">Only accounts an admin creates can use RasenPlay. Each one keeps its own data.</p></div>
+        <div class="account-row">${avatarMarkup(authUser?.avatar, authUser?.displayName, 'big')}
+          <div class="who"><b>${esc(authUser?.displayName ?? '')}</b><span class="muted">@${esc(authUser?.username ?? '')} · ${authUser?.role === 'admin' ? 'Admin' : 'User'}</span>
+            <small class="muted">${authOffline ? 'Using a saved session until the account server is reachable.' : 'Connected to the account server.'}</small></div>
+          <div class="row-actions">
+            ${authUser?.role === 'admin' ? `<a class="btn" href="#/users">${icon('user')}Users</a>` : ''}
+            <button id="edit-profile" class="btn">Edit profile</button>
+            <button id="change-password" class="btn">Change password</button>
+            <button id="signout-app" class="btn">${icon('logout')}Sign out</button></div></div>
+        ${field('Account server', `<span class="server-address">${esc(authServerUrl())}</span>`, '<button type="button" id="change-server" class="btn">Change</button>')}
+      </section>
       <section class="card" id="trakt-box">
         <div class="card-head"><h2>Trakt account</h2><p class="muted">Your watchlist, lists, recommendations and watch history.</p></div>
         ${user ? `<div class="account-row">${avatar('big')}
             <div class="who"><b>${esc(user.user.name || user.user.username)}</b><span class="muted">@${esc(user.user.username)}${user.user.vip ? ' · VIP' : ''}</span>
               ${limits ? `<small class="muted">Limits: ${num(limits.watchlist?.item_count)} watchlist items · ${num(limits.list?.count)} lists of ${num(limits.list?.item_count)} items</small>` : ''}</div>
-            <div class="row-actions"><a class="btn" href="#/hidden">Hidden items</a><button id="sync" class="btn">${icon('sync')}Sync now</button><button id="signout" class="btn">${icon('logout')}Sign out</button></div></div>`
-          : `<div class="account-row"><p class="muted">Not connected.</p><div class="row-actions"><button id="connect" class="btn primary">Sign in with Trakt</button></div></div>`}
+            <div class="row-actions"><a class="btn" href="#/hidden">Hidden items</a><button id="sync" class="btn">${icon('sync')}Sync now</button><button id="signout" class="btn">${icon('logout')}Disconnect</button></div></div>`
+          : `<div class="account-row"><p class="muted">Not connected.</p><div class="row-actions"><button id="connect" class="btn primary">Connect Trakt</button></div></div>`}
       </section>
       <section class="card" id="servers"></section>
       <section class="card" id="ratings"></section>
       <section class="card">
         <div class="card-head"><h2>Browsing</h2><p class="muted">Personalize your Home page.</p></div>
-        ${field('Home sections', 'Show, hide, or reorder rows on your Home page.', '<button type="button" id="customize-home" class="btn">Customize Home</button>')}
+        ${field('Home sections', 'Show, hide, or reorder rows on your Home page. Recently played starts at the top.', '<button type="button" id="customize-home" class="btn">Customize Home</button>')}
       </section>
       <section class="card">
         <div class="card-head"><h2>Playback</h2><p class="muted">Nothing is marked watched on Trakt until you press Mark watched.</p></div>
@@ -309,8 +321,23 @@ Object.assign(pages, {
         <p>RasenPlay uses Trakt but is not endorsed or certified by Trakt.</p>
         <p>Vibes and audience ratings from Nanocrowd. Other ratings, with your own key, from <a href="https://mdblist.com/" target="_blank">MDBList</a>. The RasenPlay score is RasenPlay's own average of them.</p>
         <p>Ad blocking by uBlock Origin Lite (GPLv3), <a href="https://github.com/uBlockOrigin/uBOL-home" target="_blank">source</a>.</p>
-        <p class="muted">Privacy: Trakt tokens and your MDBList key live in ${isMobile ? "this device's private app storage" : 'Windows Credential Manager'}; library sync data, avatar, and local SQLite cache stay on this ${isMobile ? 'device' : 'PC'}. Signing out clears all Trakt data, Remove key deletes the MDBList key, and only TMDB IDs are sent to MDBList.</p></section></div>`;
+        <p class="muted">Privacy: the account session token, Trakt tokens and your MDBList key live in ${isMobile ? "this device's private app storage" : 'Windows Credential Manager'}; library sync data, avatar, and local SQLite cache stay on this ${isMobile ? 'device' : 'PC'}. The account server handles sign-in, profile changes and the shared video server presets your admin sets; it never stores Trakt tokens, history or your preferences. Disconnecting Trakt clears all Trakt data, Remove key deletes the MDBList key, and only TMDB IDs are sent to MDBList.</p></section></div>`;
     const $ = id => document.getElementById(id);
+    $('edit-profile').onclick = () => openProfileEditor();
+    $('change-password').onclick = () => openPasswordEditor();
+    busy($('signout-app'), async () => {
+      await invoke('auth_logout').catch(() => {});
+      lockApp();
+    });
+    $('change-server').onclick = () => modal({
+      title: 'Change account server?',
+      body: '<p class="muted">You will sign out first. Your Trakt connection and this account\'s saved data stay where they are.</p>',
+      actions: [{ label: 'Cancel' }, { label: 'Sign out', primary: true, onClick: async () => {
+        await invoke('auth_logout').catch(() => {});
+        lockApp();
+        showServerSetup();
+      } }],
+    });
     busy($('connect'), () => connectTrakt($('trakt-box')).catch(e => { route(); throw e; }));
     busy($('signout'), async () => { await invoke('sign_out'); await refreshUser(); route(); });
     busy($('sync'), async () => { lib = await invoke('sync'); await refreshProgress(); toast('Synced'); });
@@ -376,6 +403,17 @@ Object.assign(pages, {
     });
     $('quality').onchange = ev => { setQuality(ev.target.value); toast('Preferred quality saved'); };
     renderServers($('servers'));
+    // Pull the shared presets again when this card is opened, so another device's admin change shows up.
+    if (sub === 'servers' && !authOffline) {
+      invoke('auth_servers').then(r => {
+        const next = r?.servers;
+        if (!Array.isArray(next) || JSON.stringify(next) === JSON.stringify(serverPresets)) return;
+        applyServerPresets(next);
+        const card = $('servers');
+        // Leave an open editor alone; the list underneath redraws when it closes.
+        if (card && !card.querySelector('#server-form')) renderServers(card);
+      }).catch(console.warn);
+    }
     renderRatingSettings($('ratings'));
     if (sub === 'servers' || sub === 'ratings') $(sub).scrollIntoView({ block: 'start' });
   },
@@ -649,28 +687,31 @@ const PROFILE_VIEWS = {
   notes: { title: 'Notes', about: 'Notes you wrote on Trakt.', open: notesView, mode: 'bar' },
 };
 
-// The Video servers card. editing: null for just the list, -1 for a new server, or the index being edited.
+// The Video servers card. The account server's admin edits the shared presets; everyone else only
+// picks which one to start with. editing: null for the list, -1 for a new server, or an index.
 function renderServers(card, editing = null) {
+  const admin = authUser?.role === 'admin';
   const list = getSources();
-  if (!list.length && editing === null) editing = -1;
+  if (admin && !list.length && editing === null) editing = -1;
   const current = getServer(list.length);
   const host = s => { try { return new URL(s.movie).hostname; } catch { return ''; } };
   const rows = list.map((s, i) => `<li class="server-row">
       <input type="radio" name="default-server" value="${i}" ${i === current ? 'checked' : ''} title="Default server" aria-label="Use ${esc(s.name)} by default">
       ${s.accent ? `<span class="server-dot" style="background:${esc(s.accent)}" aria-hidden="true"></span>` : ''}
       <div class="server-row-text"><b>${esc(s.name)}</b><small class="muted">${esc([host(s), s.note].filter(Boolean).join(' · '))}</small></div>
-      <span class="tag">Default</span>
-      <button type="button" class="btn ghost" data-edit="${i}">Edit</button>
-      <button type="button" class="btn ghost" data-remove="${i}">Remove</button></li>`).join('');
+      ${i === current ? '<span class="tag">Default</span>' : ''}
+      ${admin ? `<button type="button" class="btn ghost" data-edit="${i}">Edit</button>
+      <button type="button" class="btn ghost" data-remove="${i}">Remove</button>` : ''}</li>`).join('');
   const saved = list[editing];
   const draft = saved ? { ...saved, ...splitServer(saved) } : { link: '', movie: MOVIE_STRUCTURES[0], tv: TV_STRUCTURES[0] };
   const options = items => items.map(x => `<option value="${esc(x)}"></option>`).join('');
   const input = (id, label, hint, value, attrs = '') => `<label class="form-field" for="${id}"><b>${label}</b>
       <input id="${id}" value="${esc(value ?? '')}" spellcheck="false" autocomplete="off" ${attrs}><small class="muted">${hint}</small></label>`;
   card.innerHTML = `<div class="card-head"><h2>Video servers</h2>
-      <p class="muted">RasenPlay includes no servers. Only add ones you have the right to use.</p></div>
-    ${rows ? `<ul class="server-list">${rows}</ul>` : ''}
-    ${editing === null ? `<div class="card-actions"><button type="button" id="server-add" class="btn primary">${icon('plus')}Add server</button></div>` : `<form id="server-form" novalidate>
+      <p class="muted">${admin ? 'These presets are shared with every account. Only add servers you have the right to use.' : 'Set by your admin. Pick the one RasenPlay should start with.'}</p></div>
+    ${rows ? `<ul class="server-list">${rows}</ul>` : admin ? '' : '<p class="muted">Your admin hasn\'t added any video servers yet. Ask them to add one in their Settings.</p>'}
+    ${admin && editing === null ? `<div class="card-actions"><button type="button" id="server-add" class="btn primary">${icon('plus')}Add server</button></div>` : ''}
+    ${admin && editing !== null ? `<form id="server-form" novalidate>
       <h3>${saved ? `Edit ${esc(saved.name)}` : 'Add a server'}</h3>
       ${input('server-link', 'Server link', 'Just the address of the server.', draft.link, 'type="url" placeholder="https://example.com" required')}
       <div class="form-grid">
@@ -688,14 +729,14 @@ function renderServers(card, editing = null) {
       </div>
       <div class="server-preview" id="server-preview" role="status"></div>
       <div class="card-actions">${list.length ? '<button type="button" id="server-cancel" class="btn">Cancel</button>' : ''}<button type="submit" class="btn primary">${saved ? 'Save server' : 'Add server'}</button></div>
-    </form>`}
-    <details class="server-text"><summary>Edit as text</summary>
+    </form>` : ''}
+    ${admin ? `<details class="server-text"><summary>Edit as text</summary>
       <p class="muted">One per line: <code>Name | movie URL | TV URL | note | #rrggbb</code></p>
       <textarea id="sources" aria-label="Video servers as text" spellcheck="false" rows="6">${esc(formatSources(list))}</textarea>
-      <div class="card-actions"><button type="button" id="copy-sources" class="btn">Copy text</button><button type="button" id="save-sources" class="btn">Save text</button></div></details>`;
+      <div class="card-actions"><button type="button" id="copy-sources" class="btn">Copy text</button><button type="button" id="save-sources" class="btn">Save text</button></div></details>` : ''}`;
 
   const redraw = next => renderServers(card, next);
-  card.onclick = ev => {
+  card.onclick = async ev => {
     const edit = ev.target.closest('[data-edit]');
     if (edit) return redraw(+edit.dataset.edit);
     const remove = ev.target.closest('[data-remove]');
@@ -706,10 +747,12 @@ function renderServers(card, editing = null) {
     }
     if (remove) {
       const i = +remove.dataset.remove;
-      setSources(list.filter((_, n) => n !== i));
-      setServer(serverAfterRemove(current, i));
-      toast(`Removed ${list[i].name}`);
-      return redraw();
+      try {
+        await saveServerPresets(list.filter((_, n) => n !== i));
+        setServer(serverAfterRemove(current, i));
+        toast(`Removed ${list[i].name}`);
+        return redraw();
+      } catch (e) { toast(e); return; }
     }
     if (ev.target.closest('#server-add')) return redraw(-1);
     if (ev.target.closest('#server-cancel')) return redraw();
@@ -721,10 +764,10 @@ function renderServers(card, editing = null) {
     }
     if (ev.target.closest('#save-sources')) {
       try {
-        setSources(parseSources(card.querySelector('#sources').value));
-        toast('Servers saved');
+        await saveServerPresets(parseSources(card.querySelector('#sources').value));
+        toast('Servers saved for every account');
         redraw();
-      } catch (e) { toast(e.message); }
+      } catch (e) { toast(e); }
     }
   };
   card.onchange = ev => {
@@ -741,7 +784,7 @@ function renderServers(card, editing = null) {
   const value = id => form.querySelector(`#server-${id}`).value;
   const read = () => buildServer({ link: value('link'), movie: value('movie'), tv: value('tv'), name: value('name'), note: value('note'), accent: accentOn.checked ? accentColor.value : undefined });
   const preview = form.querySelector('#server-preview');
-  const showError = e => { preview.innerHTML = `<p class="error">${esc(e.message)}</p>`; };
+  const showError = e => { preview.innerHTML = `<p class="error">${esc(e?.message ?? e)}</p>`; };
   form.oninput = () => {
     if (!value('link').trim()) { preview.innerHTML = ''; return; }
     try {
@@ -751,11 +794,12 @@ function renderServers(card, editing = null) {
     } catch (e) { showError(e); }
   };
   form.oninput();
-  form.onsubmit = ev => {
+  form.onsubmit = async ev => {
     ev.preventDefault();
     try {
       const s = read();
-      setSources(saved ? list.map((x, i) => i === editing ? s : x) : [...list, s]);
+      const next = saved ? list.map((x, i) => i === editing ? s : x) : [...list, s];
+      await saveServerPresets(next);
       toast(`${saved ? 'Saved' : 'Added'} ${s.name}`);
       redraw();
     } catch (e) { showError(e); }

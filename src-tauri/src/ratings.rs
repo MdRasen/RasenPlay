@@ -38,20 +38,39 @@ struct Quota {
 pub struct MdbState {
     key: Mutex<Option<Option<String>>>,
     quota: Mutex<Quota>,
+    user: Mutex<Option<String>>,
     batch: AtomicUsize,
 }
 
 impl Default for MdbState {
     fn default() -> Self {
         // Batches of 100 count as one request. Should an account be held to fewer, a 400 drops this to 10 for the run.
-        Self { key: Mutex::default(), quota: Mutex::default(), batch: AtomicUsize::new(100) }
+        Self { key: Mutex::default(), quota: Mutex::default(), user: Mutex::default(), batch: AtomicUsize::new(100) }
     }
 }
 
 impl MdbState {
+    /// The key and quota belong to the account that is signed in, so both are forgotten on a change of account.
+    pub async fn attach(&self, user_id: &str) {
+        *self.user.lock().await = Some(user_id.to_string());
+        *self.key.lock().await = None;
+        *self.quota.lock().await = Quota::default();
+    }
+
+    pub async fn detach(&self) {
+        *self.user.lock().await = None;
+        *self.key.lock().await = Some(None);
+        *self.quota.lock().await = Quota::default();
+    }
+
+    async fn entry(&self) -> Option<String> {
+        self.user.lock().await.as_ref().map(|id| format!("{KEY_ENTRY}:{id}"))
+    }
+
     async fn key(&self) -> Option<String> {
+        let entry = self.entry().await?;
         let mut held = self.key.lock().await;
-        held.get_or_insert_with(|| crate::secrets::get(KEY_ENTRY)).clone()
+        held.get_or_insert_with(|| crate::secrets::get(&entry)).clone()
     }
 
     /// Sends a request with the key and notes the quota headers. The key goes in the query, which is never logged.
@@ -129,6 +148,7 @@ impl MdbState {
 /// Whether a key is saved, and the quota. `refresh` asks MDBList; without it this answers from memory.
 #[tauri::command]
 pub async fn mdblist_status(s: tauri::State<'_, State>, md: tauri::State<'_, MdbState>, refresh: bool) -> Result<Value, String> {
+    s.require_user().await?;
     let Some(key) = md.key().await else { return Ok(json!({ "connected": false })) };
     if refresh && let Err(e) = md.refresh_user(&s, &key, false).await {
         eprintln!("{e}");
@@ -143,18 +163,23 @@ pub async fn mdblist_set_key(s: tauri::State<'_, State>, md: tauri::State<'_, Md
     if key.len() < 8 || key.len() > 128 || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
         return Err("That doesn't look like an MDBList API key. Copy it from your MDBList preferences.".into());
     }
+    s.require_user().await?;
+    let Some(entry) = md.entry().await else { return Err("auth_required: Sign in to continue.".into()) };
     *md.quota.lock().await = Quota::default();
     md.refresh_user(&s, &key, true)
         .await
         .map_err(|e| if e.starts_with("401") || e.starts_with("403") { "MDBList didn't accept that key.".to_string() } else { e })?;
-    crate::secrets::set(KEY_ENTRY, &key)?;
+    crate::secrets::set(&entry, &key)?;
     *md.key.lock().await = Some(Some(key));
     Ok(md.status().await)
 }
 
 #[tauri::command]
-pub async fn mdblist_forget_key(md: tauri::State<'_, MdbState>) -> Result<(), String> {
-    let _ = crate::secrets::delete(KEY_ENTRY);
+pub async fn mdblist_forget_key(s: tauri::State<'_, State>, md: tauri::State<'_, MdbState>) -> Result<(), String> {
+    s.require_user().await?;
+    if let Some(entry) = md.entry().await {
+        let _ = crate::secrets::delete(&entry);
+    }
     *md.key.lock().await = Some(None);
     *md.quota.lock().await = Quota::default();
     Ok(())
@@ -181,6 +206,7 @@ pub async fn ratings(
     items: Vec<Ask>,
     mdblist: bool,
 ) -> Result<Vec<Value>, String> {
+    s.require_user().await?;
     if items.len() > MAX_ASK {
         return Err(format!("at most {MAX_ASK} titles at once"));
     }

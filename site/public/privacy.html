@@ -15,25 +15,33 @@
   <header class="top"><div class="wrap top-inner"><a class="logo" href="/" aria-label="RasenPlay home"><img src="/favicon.svg" width="28" height="28" alt="">RasenPlay</a></div></header>
   <main class="wrap narrow doc">
     <h1>Privacy</h1>
-    <p class="updated">Last updated: 6 December 2026</p>
-    <p>RasenPlay has no accounts, servers, analytics or telemetry of its own. The maintainers receive no data from the app.</p>
+    <p class="updated">Last updated: 9 December 2026</p>
+    <p>RasenPlay has no analytics or telemetry of its own, and the maintainers receive no data from the app. Accounts are run by the admin of the server you sign in to. That server handles sign-in, account details and the shared video server presets your admin sets; it never receives your Trakt tokens, watch history, cache or personal preferences.</p>
 
     <h2>Stored on your PC</h2>
     <ul>
-      <li>Your Trakt sign-in tokens are kept in Windows Credential Manager and removed when you sign out.</li>
-      <li>A copy of your Trakt library and your avatar are kept in the app's data folder and removed when you sign out.</li>
-      <li>Your video servers and preferences are kept in the app's local storage and removed if you uninstall with app data removed.</li>
-      <li>Your Recently played list and progress are kept in a local database. You can clear them in Settings, and they are never sent anywhere.</li>
-      <li>Saved TMDB and Trakt responses are kept in the same database. Signing out removes your Trakt data, and Clear cache removes everything.</li>
-      <li>A copy of your Trakt watch history and ratings is kept in the same database to work out your stats and streak on your PC. Signing out deletes it.</li>
+      <li>Your RasenPlay account session token is kept in Windows Credential Manager (private app storage on mobile) and removed when you sign out. Cached account details, the server address and the shared video server presets live in <code>account.json</code> and are replaced at your next sign-in or server change.</li>
+      <li>Your Trakt sign-in tokens are kept in Windows Credential Manager, one pair per account, and removed when you disconnect Trakt.</li>
+      <li>A copy of your Trakt library is kept in the app's data folder, under <code>users/&lt;account-id&gt;/</code>, and removed when you disconnect Trakt.</li>
+      <li>Your default server and other preferences are kept in the app's local storage, scoped per account, and removed if you uninstall with app data removed.</li>
+      <li>Your Recently played list and progress are kept in a per-account local database. You can clear them in Settings, and they are never sent anywhere.</li>
+      <li>Saved TMDB and Trakt responses are kept in the same database. Disconnecting Trakt removes your Trakt data, and Clear cache removes everything.</li>
+      <li>A copy of your Trakt watch history and ratings is kept in the same database to work out your stats and streak on your PC. Disconnecting Trakt deletes it.</li>
+      <li>Data that belonged to the single-user version of RasenPlay, in the old global files, is left untouched and unused.</li>
     </ul>
+
+    <h2>Stored on your account server</h2>
+    <p>Your admin's account server keeps your username, display name, profile picture choice, role, active state, sign-in times and a password hash (never the password itself). It is used only to sign in and manage accounts. It also keeps the shared video server presets your admin sets, which every account reads. Deactivating an account stops sign-in but leaves the data on your PC in place.</p>
 
     <h2>Sent to other services</h2>
     <ul>
+      <li><strong>Your account server</strong> receives your sign-in, account details, and profile, password or shared video server changes.</li>
       <li><strong>TMDB</strong> receives requests for movie and TV information.</li>
-      <li><strong>Trakt</strong> receives your requests and any watchlist, list or history changes you make, once you sign in.</li>
+      <li><strong>Trakt</strong> receives your requests and any watchlist, list or history changes you make, once you connect it.</li>
+      <li><strong>Nanocrowd</strong> receives requests for vibes, similar titles and audience ratings.</li>
+      <li><strong>MDBList</strong>, only if you add your own API key, receives TMDB ids for the ratings it returns.</li>
       <li><strong>YouTube</strong> loads in an embedded player when you play a trailer or video, and can see your IP address and whatever else a website normally sees.</li>
-      <li><strong>Video servers you add</strong> load in an embedded player and can see your IP address and whatever else a website normally sees.</li>
+      <li><strong>Video servers your admin sets</strong> load in an embedded player and can see your IP address and whatever else a website normally sees.</li>
       <li><strong>Sites you open from links</strong>, such as IMDb or YouTube, open in your default browser.</li>
     </ul>
     <p>Each service handles your data under its own privacy policy.</p>

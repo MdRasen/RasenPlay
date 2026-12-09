@@ -21,6 +21,14 @@ node --test tests/ui.test.js                                # all UI tests
 node --test --test-name-pattern=episodeAfter tests/ui.test.js # one UI test
 ```
 
+The account server in `server/` is its own npm project:
+
+```bash
+cd server && npm ci
+npm test          # Vitest inside workerd with a migrated local D1
+npm run typecheck
+```
+
 - A debug build with `RASENPLAY_DATA_DIR` set keeps its data in that folder, logs each real request to `requests.log` there, and refuses Trakt writes, so a real account can be tested safely. Add `WEBVIEW2_USER_DATA_FOLDER` for an empty profile, and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` to drive the window.
 - `.env.local` in the repo root is required to compile. `build.rs` bakes `TMDB`, `TRAKT` and non-empty `TRAKT_REDIRECT_URI` values into the binary, so never print their values. `TMDB` (either a v3 API key or v4 Bearer JWT) and `TRAKT` are XOR-masked with a per-build pad and read through `keys.rs`, so they don't appear as plain strings in the exe.
 - `scripts/fetch-ubol.ps1` downloads the pinned uBlock Origin Lite into the git-ignored `src-tauri/extensions/`. Without it the app still runs, with no extension adblocking.
@@ -47,6 +55,8 @@ node --test --test-name-pattern=episodeAfter tests/ui.test.js # one UI test
 - `controls.js`: `drawer`, `modal`, `menu`, `segmented`, the filter drawer and the Ctrl+K palette. Drawers and dialogs are native `<dialog>`.
 - `cards.js`: every card, `renderRows`, `renderGrid`, skeletons and the card actions.
 - `pages-browse.js` (Home, Discover, Categories, Vibes, Search), `pages-title.js` (title and person), `pages-me.js` (the signed-in pages and Settings).
+- `avatars.js`: the built-in profile pictures, `avatarMarkup` and the gallery. Its ids must match `AVATARS` in `server/src/validate.ts`; a UI test checks this.
+- `auth.js`: the login gate (`startAuth`), server setup, forced password change, profile and password editors, and the admin Users page.
 - `app.js`: the player, the top bar, the hash router and start-up. `route()` dispatches to the `pages` object, so `#/play/tv/1396/5/14` calls `pages.play('tv', '1396', '5', '14')`.
 
 How pages work:
@@ -61,10 +71,10 @@ How pages work:
 - The side rail is `nav.rail` in `index.html`, and `navFor` in `lib.js` picks its highlighted items. Its width is the `--rail` token, and `localStorage` key `rail` remembers it. Search's `#q` sits outside `#app` so it keeps focus while results swap.
 - `.row` is a container, and `@container` steps in `style.css` set how many whole cards fit.
 - Icons are SVG symbols in `index.html`, used through `icon(name)`. A test fails if a symbol is missing.
-- The design follows Trakt's desktop app, measured in `specs/002-trakt-design-parity/trakt-design-reference.md`. trakt-web is GPLv3 and RasenPlay is MIT, so build from that description and never copy its code, styles or assets. There is no Trakt logo, and the accent is RasenPlay's electric sapphire. The design decisions overrule the reference: every list page has the media switch except Vibes, which lists only movies and has a "Hide watched" checkbox instead (checked against the Trakt library mirror), and title pages have no Where to Watch and none of the person's own stars. Title pages include the hero with its ratings strip, Nanocrowd's vibe cloud (`vibeCloud`, laid out by `cloudLayout` in `lib.js`), Seasons (falling back to show backdrop when episode `still_path` is missing, and filtering out unreleased/pre-air episodes via `isEpisodeReleased` + `withEpisodeAirTimes`), Movie Collections, Cast, and one "More like this" row (`mergeSimilar` alternates Nanocrowd's similar titles and Trakt's Related, each title once). Continue Watching and Watchlist highlight shows airing today (`loadAiringToday` / `airingTodayMap`) and offer an "Airing today" filter toggle. Home rows can be toggled/reordered (`home-rows-auth` / `home-rows-guest`), and `tmdb_forget` lets users refresh cached TMDB metadata per title/person. Trakt comments, sentiment, public lists, liked lists, and the videos row were omitted on purpose; `Lists` holds `My Lists` and `Shared`, `Watchlist` sits in the bottom rail menu (while `Library` remains reachable via `Ctrl+K`, `#/library`, and `More`), shared/public lists expose `listShareUrl` (`Copy link` + `Open on Trakt`), and About lives in the Details drawer.
+- The design follows Trakt's desktop app, measured in `specs/002-trakt-design-parity/trakt-design-reference.md`. trakt-web is GPLv3 and RasenPlay is MIT, so build from that description and never copy its code, styles or assets. There is no Trakt logo, and the accent is RasenPlay's electric sapphire. The design decisions overrule the reference: every list page has the media switch except Vibes, which lists only movies and has a "Hide watched" checkbox instead (checked against the Trakt library mirror), and title pages have no Where to Watch and none of the person's own stars. Title pages include the hero with its ratings strip, Nanocrowd's vibe cloud (`vibeCloud`, laid out by `cloudLayout` in `lib.js`), Seasons (falling back to show backdrop when episode `still_path` is missing, and filtering out unreleased/pre-air episodes via `isEpisodeReleased` + `withEpisodeAirTimes`), Movie Collections, Cast, and one "More like this" row (`mergeSimilar` alternates Nanocrowd's similar titles and Trakt's Related, each title once). Continue Watching and Watchlist highlight shows airing today (`loadAiringToday` / `airingTodayMap`) and offer an "Airing today" filter toggle. Home rows can be toggled/reordered (`home-rows-auth` / `home-rows-guest`), with Recently played leading the default order, and `tmdb_forget` lets users refresh cached TMDB metadata per title/person. Trakt comments, sentiment, public lists, liked lists, and the videos row were omitted on purpose; `Lists` holds `My Lists` and `Shared`, `Watchlist` sits in the bottom rail menu (while `Library` remains reachable via `Ctrl+K`, `#/library`, and `More`), shared/public lists expose `listShareUrl` (`Copy link` + `Open on Trakt`), and About lives in the Details drawer.
 - The rail's Home, Discover and Lists are `.rail-group`s. On a wide rail `openRailGroup` shows one group's sub-pages at a time, starting with the current page's. On a narrow rail they and the bottom menu open as flyouts, through the `flyout` class.
 
-**Local database (`src-tauri/src/db.rs`, `rasenplay.sqlite3` in the app data folder)**
+**Local database (`src-tauri/src/db.rs`, `users/<user-id>/rasenplay.sqlite3` in the app data folder)**
 - Cards get pictures from the `art` command, a small entry per title lasting a month. `loadArt` in `cards.js` asks a few at a time, for cards still near the screen. Don't call `tmdb` per card.
 - `Db::through` caches `tmdb` and `trakt` GET responses, and falls back to an expired copy when a fetch fails, except on 401. Callers asking for the same key at once share one fetch (single-flight), so Rust-side callers need no deduping of their own. `ui/app.js` keeps no response cache of its own and only shares in-flight requests.
 - User-specific Trakt responses are cleared by any Trakt write, a change in `/sync/last_activities`, and sign-out. `cache_policy` in `trakt.rs` sets the lifetimes.
@@ -72,7 +82,16 @@ How pages work:
 - `trakt_history`, `trakt_ratings` and `sync_state` are a copy of the Trakt account, because `/users/{id}/stats` is VIP only. The `stats` command works everything out from them with no network. Signing out or signing in deletes them, and every write to them goes through `while_signed_in` so a fetch in flight can't restore them after sign-out.
 - `history_sync` in `trakt.rs` does one step per call, and `runHistorySync` in `core.js` repeats it once a second until `complete`. It backfills page by page with a saved page number, then picks up new plays with `start_at` when `activities.all` moves. Removals have no marker, so it compares Trakt's total with the local count, allowing for `history_gap`, and starts over if they differ.
 
-**Startup:** `refreshUser` draws from the local copies with no network wait, then `syncInBackground` asks Trakt whether anything changed and runs `runHistorySync`.
+**Accounts (`src-tauri/src/auth.rs`, `server/`)**
+- An admin runs the Cloudflare Worker in `server/` and creates every account; the app has no registration. `docs/ACCOUNTS.md` records the design. Official builds start at the deployed Worker in `DEFAULT_SERVER_URL` (`auth.rs`); the sign-in screen's "Change server" stores a different address in `account.json`.
+- Video servers are shared, not per person. An admin edits them in Settings → Video servers; `auth_save_servers` sends them to `PUT /v1/servers` (a JSON document in the Worker's `meta` table), and `auth_state`/`auth_validate` hand every account the cached list. Everyone else sees the list read-only and picks a default. Presets live in `account.json` so playback still works offline, and changing the account server clears them.
+- `auth.rs` is the only thing that talks to the account server, and it is the security boundary: `auth_state`, `auth_login` and the other `auth_*` commands are open, and every other data command checks `trakt::State::check_signed_in` / `require_user` first.
+- On a valid session, `auth_state` attaches the account before rendering: `db::Db::switch_to` swaps in `users/<user-id>/rasenplay.sqlite3`, `trakt::State` loads `users/<user-id>/library.json`, and Trakt/MDBList credentials use `:<user-id>` names. Nothing reads the pre-accounts global files.
+- The session token is an opaque server token in Windows Credential Manager as `auth-token`; `account.json` holds the server URL, a cached user snapshot and the shared server presets. A session survives 7 days after the last server check, and validation refreshes it once per launch. `auth_logout` (app sign-out) keeps Trakt data; `sign_out` is now "Disconnect Trakt".
+- Preferences in `localStorage` are scoped by `scopedKey` from `lib.js` to `u:<user-id>:<key>`, except the layout keys `rail` and `filters-tab`.
+- The Worker seeds its first admin from `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` while `users` is empty, forces a password change, and never returns a password hash. Sessions store only SHA-256 token hashes; passwords use PBKDF2-SHA256 at 100,000 iterations, the Workers Web Crypto maximum.
+
+**Startup:** `startAuth` in `auth.js` asks `auth_state` for a server URL and cached session, shows the setup, login or forced-password screen, and otherwise calls `enterApp`; that runs `refreshUser` from the local copies with no network wait, routes, then `syncInBackground` asks Trakt whether anything changed and runs `runHistorySync`. `auth_validate` refreshes the account in the background.
 
 **Trakt (`src-tauri/src/trakt.rs`)**
 - Sign-in is the device-code flow, with no client secret.
@@ -115,11 +134,12 @@ How pages work:
 - External `target="_blank"` links are intercepted in `core.js` and opened in the system browser via the `open_external` command only if their host is in `EXTERNAL_HOSTS`. A new `target="_blank"` destination must be added there.
 - `capabilities/default.json` grants IPC to local pages only. Any new Tauri JS API needs its permission added.
 
-**Server list and preferences** live in `localStorage` (`sources`, `server`, `server-auto`, `quality`). `DEFAULT_SOURCES` is empty: RasenPlay ships with no video servers and users add their own. The README, `TERMS.md` and the website all state this, so keep them in step with the code. A saved `sources` value replaces the defaults entirely. `renderServers` in `pages-me.js` is the Settings form: `buildServer` in `lib.js` joins the server link and structures into the saved `{ name, movie, tv, note, accent }` shape, and `MOVIE_STRUCTURES` and `TV_STRUCTURES` are host-free suggestions only.
+**Server list and preferences:** the video server presets come from the account server (see Accounts) and are cached in `account.json`; `server` (the person's default), `server-auto` and `quality` are the only server preferences in `localStorage`. Settings shows the list to everyone and the editor only to admins. `DEFAULT_SOURCES` in `lib.js` stays empty: RasenPlay ships with no bundled servers, and the README, `TERMS.md` and the website all state this. `renderServers` in `pages-me.js` is the Settings card: `buildServer` in `lib.js` joins the server link and structures into the `{ name, movie, tv, note, accent }` shape, and `MOVIE_STRUCTURES` and `TV_STRUCTURES` are host-free suggestions only.
 
 ## Docs
 
 - `docs/PLAN.md` is the running record of API facts, decisions and sources. Before changing a Trakt, TMDB, Tauri or WebView2 integration, re-check the official docs, since Trakt changed a lot in 2026 and older sources are often wrong. Record what you find there with links. For Trakt, the source is the guides and contracts in github.com/trakt/trakt-api.
+- `docs/ACCOUNTS.md` describes the account system, and `server/README.md` how to deploy its Worker.
 - `docs/server-presets.md` and `docs/server-benchmarks.md` contain reference third-party server URL templates and startup benchmark timings.
 - Parts of the plan describe the original design, not the code. `tmdb.rs`, `links.rs` and a `src/` frontend don't exist, and `ratings.rs` uses Nanocrowd and MDBList, not OMDb and Wikidata. Trust the code. The plan also records that TMDB and Trakt terms forbid use in apps that promote piracy, and that Trakt can revoke the client ID.
 - Known limits are marked in code with `shortcut:` comments.

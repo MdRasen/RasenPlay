@@ -17,13 +17,14 @@ Object.assign(pages, {
       const name = d?.title ?? d?.name;
       const what = type === 'tv' && name ? `${name}, S${s}E${e}` : name;
       setBarTitle('Play');
+      const admin = authUser?.role === 'admin';
       app.innerHTML = `<div class="page"><section class="no-server">
         ${d?.poster_path ? `<img class="no-server-poster" src="${IMG}w342${esc(d.poster_path)}" alt="" decoding="async">` : ''}
-        <div class="no-server-text"><h1>Add a video server to play ${esc(what ?? 'this')}</h1>
-          <p>RasenPlay ships with no video servers. Add one in Settings to play here.</p>
-          <ol><li>Open Settings and fill in the server form.</li><li>Enter the server link and its movie and TV URL templates.</li><li>Go back and start watching.</li></ol>
-          <div class="no-server-actions"><a class="btn primary" href="#/settings/servers">${icon('plus')}Add a server</a><a class="btn" href="#/title/${type === 'tv' ? 'tv' : 'movie'}/${id}">View details</a></div>
-          <p class="muted">Only add servers you have the right to use.</p></div></section></div>`;
+        <div class="no-server-text"><h1>${admin ? `Add a video server to play ${esc(what ?? 'this')}` : 'No video servers are set up yet'}</h1>
+          <p>${admin ? 'RasenPlay ships with no video servers. Add one in Settings to play here.' : "Your admin hasn't added any video servers yet. Ask them to add one, then try again."}</p>
+          ${admin ? '<ol><li>Open Settings and fill in the server form.</li><li>Enter the server link and its movie and TV URL templates.</li><li>Go back and start watching.</li></ol>' : ''}
+          <div class="no-server-actions">${admin ? `<a class="btn primary" href="#/settings/servers">${icon('plus')}Add a server</a>` : ''}<a class="btn" href="#/title/${type === 'tv' ? 'tv' : 'movie'}/${id}">View details</a></div>
+          ${admin ? '<p class="muted">Only add servers you have the right to use.</p>' : ''}</div></section></div>`;
       return;
     }
     const playerKey = type === 'tv' ? `${type}/${id}/${s}/${e}` : `${type}/${id}`;
@@ -493,6 +494,8 @@ addEventListener('scroll', () => document.body.classList.toggle('scrolled', scro
 // which comes first in the document so the pages' getElementById calls find it, then swaps in one step.
 async function route({ soft = false } = {}) {
   const token = ++routeToken;
+  // The login screen covers the app, so a hash change before sign-in only leaves the URL alone.
+  if (!authUser) return;
   document.getElementById('soft-render')?.remove();
   document.querySelectorAll('.menu').forEach(m => m.remove()); // their actions belong to the page being left
   growGrid = null;
@@ -654,16 +657,8 @@ window.addEventListener('hashchange', () => {
 // Only text fields and selected text get a menu; the rest of the app shouldn't offer "Reload" or "Save as".
 document.addEventListener('contextmenu', ev => { if (!ev.target.closest('input, textarea') && !String(getSelection())) ev.preventDefault(); });
 setInterval(() => syncInBackground().catch(console.warn), 15 * 60e3);
-// The MDBList status comes from memory and the credential store, so it costs no request.
-Promise.all([refreshUser().catch(toast), refreshMdb()]).finally(() => {
-  route();
-  syncInBackground().catch(console.warn);
-  checkAppUpdate(false).then(u => {
-    if (!u?.available) return;
-    try {
-      if (sessionStorage.getItem('update-notified') === u.latest) return;
-      sessionStorage.setItem('update-notified', u.latest);
-    } catch {}
-    toast(`Update ${u.latest} is available — open Settings to download`);
-  });
+// The account screen decides between setup, sign-in, a forced password change and the app itself.
+startAuth().catch(e => {
+  console.error(e);
+  toast(authMessage(e));
 });

@@ -199,13 +199,13 @@ const SKELETONS = { home: 'rows', discover: 'rows', progress: 'grid', title: 'ti
 // ---------- rows
 function collapsedRows() {
   try {
-    const saved = JSON.parse(localStorage.getItem('rows-collapsed'));
+    const saved = JSON.parse(prefGet('rows-collapsed'));
     return Array.isArray(saved) ? saved : [];
   } catch { return []; }
 }
 function saveRowCollapsed(id, collapsed) {
   const others = collapsedRows().filter(x => x !== id);
-  try { localStorage.setItem('rows-collapsed', JSON.stringify(collapsed ? [...others, id] : others)); } catch {}
+  prefSet('rows-collapsed', JSON.stringify(collapsed ? [...others, id] : others));
 }
 
 const ROW_ITEMS = 10; // as Trakt: a preview, with the row's title leading to everything

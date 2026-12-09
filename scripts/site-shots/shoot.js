@@ -52,7 +52,7 @@ const SHOTS = [
   { name: 'discover', hash: '#/discover' },
   { name: 'title', hash: '#/title/tv/1000' },
   { name: 'movie', hash: '#/title/movie/2009' },
-  { name: 'player', hash: '#/play/tv/1000/2/3', sources: true, after: async p => { await p.click('#episode-btn'); await p.waitForTimeout(600); } },
+  { name: 'player', hash: '#/play/tv/1000/2/3', after: async p => { await p.click('#episode-btn'); await p.waitForTimeout(600); } },
   { name: 'profile', hash: '#/profile' },
   { name: 'trending', hash: '#/discover/trending' },
   { name: 'settings', hash: '#/settings' },
@@ -68,11 +68,11 @@ const SHOTS = [
     const ctx = await browser.newContext({ viewport: { width: shot.w ?? 1440, height: shot.h ?? 900 }, deviceScaleFactor: 2, colorScheme: 'dark' });
     await ctx.route('https://image.tmdb.org/**', r => r.fulfill({ contentType: 'image/svg+xml', body: art(new URL(r.request().url()).pathname.split('/').pop()) }));
     await ctx.addInitScript(mock);
-    await ctx.addInitScript(([sources, embed]) => {
-      localStorage.setItem('mode', 'media');
+    await ctx.addInitScript(() => {
+      const key = name => window.__mockAccountId ? `u:${window.__mockAccountId}:${name}` : name;
+      localStorage.setItem(key('mode'), 'media');
       localStorage.setItem('rail', 'wide');
-      if (sources) localStorage.setItem('sources', JSON.stringify([{ name: 'My server', movie: `${embed}embed/movie/{tmdb_id}`, tv: `${embed}embed/tv/{tmdb_id}/{season}/{episode}`, note: '1080p', accent: '#2563eb' }, { name: 'Backup', movie: `${embed}embed/m/{tmdb_id}`, tv: `${embed}embed/t/{tmdb_id}`, note: 'Slower, more languages' }]));
-    }, [!!shot.sources, base]);
+    });
     const page = await ctx.newPage();
     page.on('pageerror', e => console.error(shot.name, 'pageerror', e.message));
     await page.goto(base + shot.hash);

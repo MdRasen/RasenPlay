@@ -15,13 +15,21 @@ const tmdb = (path, query) => once(`tmdb ${path}${JSON.stringify(query ?? {})}`,
 const traktGet = path => once(`trakt ${path}`, () => invoke('trakt', { method: 'GET', path, body: null }));
 const trakt = (method, path, body) => invoke('trakt', { method, path, body });
 
-let user = null;      // Trakt /users/settings, null when signed out
+let authUser = null;  // the local RasenPlay account, the identity that gates the app
+let authOffline = false; // true while showing a cached account because the server is unreachable
+let user = null;      // Trakt /users/settings, null when Trakt isn't connected
 let lib = null;       // Trakt library mirror from `sync`
 let avatarUrl = null; // blob: URL of the cached Trakt avatar
 let routeToken = 0;   // ignores async results that arrive after the page changed
 let nowPlaying = null; // { entry, runtime } while the player is open
 let activePlayer = null; // { key, hash, backHref, stop } while #player-host holds a player
 const pages = {};       // route name -> page function, filled in by the pages-*.js scripts
+
+// Preferences belong to the signed-in account. Layout-only keys stay global.
+const prefKey = key => scopedKey(key, authUser?.id);
+function prefGet(key) { try { return localStorage.getItem(prefKey(key)); } catch { return null; } }
+function prefSet(key, value) { try { localStorage.setItem(prefKey(key), value); } catch {} }
+function prefRemove(key) { try { localStorage.removeItem(prefKey(key)); } catch {} }
 
 // ---------- helpers
 const traktType = type => type === 'tv' ? 'show' : 'movie';
@@ -36,25 +44,32 @@ const busy = (el, fn) => el && (el.onclick = async () => { el.disabled = true; t
 let toastTimer;
 function toast(msg) {
   const t = document.getElementById('toast');
-  t.textContent = String(msg);
+  t.textContent = msg && typeof msg === 'object' ? String(msg.message ?? 'Something went wrong.') : String(msg);
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 5000);
 }
 
+// The account server's admin sets these once for every account. `auth_state` and `auth_validate` fill them.
+let serverPresets = [];
 function getSources() {
-  try {
-    const saved = localStorage.getItem('sources');
-    return saved === null ? DEFAULT_SOURCES : JSON.parse(saved);
-  } catch { return []; }
+  return serverPresets;
+}
+function applyServerPresets(list) {
+  serverPresets = Array.isArray(list) ? list : [];
+}
+async function saveServerPresets(list) {
+  const saved = await invoke('auth_save_servers', { servers: list });
+  applyServerPresets(saved?.servers ?? list);
+  return serverPresets;
 }
 function getServer(count) {
-  try { return Math.max(0, Math.min(+localStorage.getItem('server') || 0, count - 1)); } catch { return 0; }
+  try { return Math.max(0, Math.min(+prefGet('server') || 0, count - 1)); } catch { return 0; }
 }
 function getMode() {
-  try { return modeOf(localStorage.getItem('mode')); } catch { return 'media'; }
+  try { return modeOf(prefGet('mode')); } catch { return 'media'; }
 }
-const saveMode = m => { try { localStorage.setItem('mode', modeOf(m)); } catch {} };
+const saveMode = m => prefSet('mode', modeOf(m));
 const setMode = m => { saveMode(m); route({ soft: true }); };
 const forMode = (media, show, movie) => ({ media, show, movie })[getMode()];
 // Search adds People and Lists to the switch. They mean nothing elsewhere, so picking one leaves the saved mode alone.
@@ -70,10 +85,10 @@ function setSearchMode(m) {
 // any other name is a set shared by the pages using it, also until the app closes. A person's saved default is where
 // all start. A set holds Trakt's filters and RasenPlay's local rating sort and filters, and each page says which it takes.
 function readStoredFilters(key) {
-  try { return cleanFilters(JSON.parse(localStorage.getItem(key))); } catch { return {}; }
+  try { return cleanFilters(JSON.parse(prefGet(key))); } catch { return {}; }
 }
 function hasStored(key) {
-  try { return localStorage.getItem(key) !== null; } catch { return false; }
+  return prefGet(key) !== null;
 }
 const savedDefaultFilters = () => readStoredFilters('filters-default');
 const localFilters = new Map();
@@ -97,10 +112,10 @@ function activeFilters() {
 const keepHidden = (stored, next) => ({ ...Object.fromEntries(Object.entries(stored).filter(([k]) => !filterApplies(k))), ...cleanFilters(next) });
 function setActiveFilters(filters) {
   const all = keepHidden(storedFilters(), filters);
-  if (filterScope === 'global') { try { localStorage.setItem('filters', JSON.stringify(all)); } catch {} }
+  if (filterScope === 'global') prefSet('filters', JSON.stringify(all));
   else localFilters.set(scopeKey(), all);
 }
-const saveDefaultFilters = f => { try { localStorage.setItem('filters-default', JSON.stringify(keepHidden(savedDefaultFilters(), f))); } catch {} };
+const saveDefaultFilters = f => prefSet('filters-default', JSON.stringify(keepHidden(savedDefaultFilters(), f)));
 const defaultFiltersHere = () => Object.fromEntries(Object.entries(savedDefaultFilters()).filter(([k]) => filterApplies(k)));
 const withFilters = path => addQuery(path, filterQuery(activeFilters()));
 // The local rating sort and filters on this page.
@@ -109,14 +124,14 @@ const currentRank = () => rankSpec(activeFilters());
 // so Back returns to the same order. The filter drawer sets it.
 const sortChoice = new Map();
 const chosenSort = sorts => sorts.find(s => s.value === sortChoice.get(location.hash)) ?? sorts[0];
-const setServer = i => { try { localStorage.setItem('server', i); } catch {} };
+const setServer = i => prefSet('server', i);
 // Auto races the servers each time the player opens. It is on until a server is picked by hand in the player.
 function getAutoServer() {
-  try { return localStorage.getItem('server-auto') !== 'off'; } catch { return true; }
+  return prefGet('server-auto') !== 'off';
 }
 // With Auto on, a title keeps the server that won its race, by name, so its next episodes skip the race.
 // shortcut: kept for the last 200 titles, oldest dropped first; raise it if people ask.
-const serverMemory = () => { try { return JSON.parse(localStorage.getItem('server-for')) ?? {}; } catch { return {}; } };
+const serverMemory = () => { try { return JSON.parse(prefGet('server-for')) ?? {}; } catch { return {}; } };
 function rememberedServer(type, id, sources) {
   const i = sources.findIndex(x => x.name === serverMemory()[`${type}:${id}`]);
   return i >= 0 ? i : null;
@@ -127,21 +142,18 @@ function rememberServer(type, id, source) {
   memory[`${type}:${id}`] = source.name;
   const keys = Object.keys(memory);
   for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete memory[k];
-  try { localStorage.setItem('server-for', JSON.stringify(memory)); } catch {}
+  prefSet('server-for', JSON.stringify(memory));
 }
-const getVibesUnwatched = () => { try { return localStorage.getItem('vibes-show') === 'unwatched'; } catch { return false; } };
-const setVibesUnwatched = on => { try { localStorage.setItem('vibes-show', on ? 'unwatched' : 'all'); } catch {} };
-const setAutoServer = on => { try { localStorage.setItem('server-auto', on ? 'on' : 'off'); } catch {} };
-const setSources = list => localStorage.setItem('sources', JSON.stringify(list));
-const getQuality = () => {
-  try { return qualityOf(localStorage.getItem('quality')); } catch { return '1080p'; }
-};
-const setQuality = q => { try { localStorage.setItem('quality', qualityOf(q)); } catch {} };
+const getVibesUnwatched = () => prefGet('vibes-show') === 'unwatched';
+const setVibesUnwatched = on => prefSet('vibes-show', on ? 'unwatched' : 'all');
+const setAutoServer = on => prefSet('server-auto', on ? 'on' : 'off');
+const getQuality = () => qualityOf(prefGet('quality'));
+const setQuality = q => prefSet('quality', qualityOf(q));
 const homeRowsKey = scope => `home-rows-${scope}`;
 function getHomeRowsPref(scope) {
-  try { return JSON.parse(localStorage.getItem(homeRowsKey(scope))); } catch { return null; }
+  try { return JSON.parse(prefGet(homeRowsKey(scope))); } catch { return null; }
 }
-const setHomeRowsPref = (scope, list) => { try { localStorage.setItem(homeRowsKey(scope), JSON.stringify(list)); } catch {} };
+const setHomeRowsPref = (scope, list) => prefSet(homeRowsKey(scope), JSON.stringify(list));
 let updateState = null;
 async function checkAppUpdate(force = false) {
   updateState = await invoke('check_update', { force }).catch(e => force ? Promise.reject(e) : null);
@@ -264,7 +276,7 @@ const droppedShow = id => lib?.dropped_shows?.some(x => x.show?.ids?.tmdb === id
 let nextEps = new Map(); // show TMDB id -> [season, episode]
 async function refreshProgress() {
   const items = user ? await trakt('GET', '/sync/progress/watched?hide_completed=true&limit=100', null) : [];
-  nextEps = new Map(items.filter(p => p.progress?.next_episode && p.show?.ids?.tmdb).map(p => [p.show.ids.tmdb, [p.progress.next_episode.season, p.progress.next_episode.number]]));
+  nextEps = nextEpisodeMap(items);
 }
 
 let airingToday = new Map(); // show TMDB id -> { season, number, title, label, count }
@@ -334,9 +346,17 @@ async function refreshUser() {
   const url = user?.user?.images?.avatar?.full;
   if (url) avatarUrl = await invoke('avatar', { url }).then(b => URL.createObjectURL(new Blob([b])), () => null);
   const account = document.getElementById('account');
-  account.innerHTML = user ? `${avatar('small')}<span class="nav-label">${esc(user.user.username)}</span>` : `${icon('user')}<span class="nav-label">Sign in</span>`;
-  account.href = user ? '#/profile' : '#/settings';
-  account.setAttribute('aria-label', user ? `Profile: ${user.user.username}` : 'Sign in');
+  const name = authUser?.displayName || authUser?.username || '';
+  account.innerHTML = authUser
+    ? `${avatarMarkup(authUser.avatar, name, 'small')}<span class="nav-label">${esc(name)}</span>`
+    : `${icon('user')}<span class="nav-label">Sign in</span>`;
+  account.href = '#/settings';
+  account.setAttribute('aria-label', authUser ? `Account: ${name}` : 'Sign in');
+  // A saved session keeps working offline for a while, and the chip says so rather than hiding it.
+  account.classList.toggle('offline', authOffline);
+  if (authOffline) account.title = 'Offline: using a saved session until the account server is reachable.';
+  else account.removeAttribute('title');
+  // The signed-in class still means "Trakt is connected", which decides what the rail offers.
   document.body.classList.toggle('signed-in', !!user);
 }
 

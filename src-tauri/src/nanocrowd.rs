@@ -238,6 +238,7 @@ pub async fn nanocrowd_title_info(
     year: u32,
     imdb_id: String,
 ) -> Result<Value, String> {
+    s.require_user().await?;
     find(&s, &nc_s, &title, year, &imdb_id, 6).await
 }
 
@@ -305,6 +306,7 @@ fn read_index(body: &Value) -> RatingIndex {
 /// One of the genres from `/api/fundamentals`: its mood words in `subtierList` and up to 1000 films in `titleList`.
 #[tauri::command]
 pub async fn nanocrowd_tier(s: tauri::State<'_, State>, nc_s: tauri::State<'_, NanocrowdState>, genre: String) -> Result<Value, String> {
+    s.require_user().await?;
     if !GENRES.contains(&genre.as_str()) {
         return Err("not a Nanocrowd genre".into());
     }

@@ -17,6 +17,9 @@ node_modules/
 .cloudflare/
 .wrangler/
 
+# Account server local secrets
+.dev.vars
+
 # graphify output (regenerate with /graphify)
 graphify-out/
 

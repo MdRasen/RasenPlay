@@ -166,13 +166,33 @@ impl Drop for Flight<'_> {
 impl Db {
     /// Opens the store. If the file can't be used the app still runs, with a store that lasts until it closes.
     pub fn open(path: impl AsRef<Path>) -> Self {
+        Self(Mutex::new(Self::connection(path)), AtomicU64::new(0), Mutex::default())
+    }
+
+    fn connection(path: impl AsRef<Path>) -> Connection {
         let open = |c: Connection| c.execute_batch(SCHEMA).map(|_| c);
         let conn = Connection::open(path).and_then(open).unwrap_or_else(|e| {
             eprintln!("local database unavailable: {e}");
             Connection::open_in_memory().and_then(open).expect("SQLite can always open in memory")
         });
         let _ = conn.execute("DELETE FROM cache WHERE expires_at < ?1", [now() - KEEP_EXPIRED_SECS]);
-        Self(Mutex::new(conn), AtomicU64::new(0), Mutex::default())
+        conn
+    }
+
+    /// Moves this store to another account's file. The app signs one account in at a time, so the same
+    /// `Db` is reused and every existing command keeps working without knowing about accounts.
+    pub fn switch_to(&self, path: impl AsRef<Path>) {
+        *self.conn() = Self::connection(path);
+        // Bump rather than reset, so a fetch started under the previous account can't write its
+        // response into the new account's cache. In-flight callers also stop sharing each other's
+        // fetch, which could otherwise hand one account's answer to the next.
+        self.1.fetch_add(1, Ordering::AcqRel);
+        self.2.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    /// An empty store for when no account is signed in.
+    pub fn switch_to_empty(&self) {
+        self.switch_to(":memory:");
     }
 
     fn conn(&self) -> MutexGuard<'_, Connection> {
@@ -432,14 +452,16 @@ impl Db {
     }
 }
 
-/// Reads only local data, so it works offline and when signed out.
+/// Reads only local data, so it works offline once the account is signed in.
 #[tauri::command(async)]
 pub fn stats(s: tauri::State<'_, State>, kind: Option<String>) -> Result<Value, String> {
+    s.check_signed_in()?;
     s.db.stats(kind.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
 pub fn history_save(s: tauri::State<'_, State>, entry: Played) -> Result<(), String> {
+    s.check_signed_in()?;
     if entry.kind != "movie" && entry.kind != "tv" {
         return Err("bad history entry".into());
     }
@@ -448,22 +470,26 @@ pub fn history_save(s: tauri::State<'_, State>, entry: Played) -> Result<(), Str
 
 #[tauri::command(async)]
 pub fn history_list(s: tauri::State<'_, State>, limit: i64) -> Result<Vec<Played>, String> {
+    s.check_signed_in()?;
     s.db.list_played(limit).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
 pub fn history_clear(s: tauri::State<'_, State>) -> Result<(), String> {
+    s.check_signed_in()?;
     s.db.conn().execute("DELETE FROM history", []).map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
 pub fn cache_info(s: tauri::State<'_, State>) -> Result<Value, String> {
+    s.check_signed_in()?;
     let (count, bytes) = s.db.cache_stats().map_err(|e| e.to_string())?;
     Ok(json!({ "count": count, "bytes": bytes }))
 }
 
 #[tauri::command(async)]
 pub fn cache_clear(s: tauri::State<'_, State>) -> Result<(), String> {
+    s.check_signed_in()?;
     s.db.conn().execute("DELETE FROM cache", []).map(|_| ()).map_err(|e| e.to_string())
 }
 

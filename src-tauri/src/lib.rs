@@ -1,3 +1,4 @@
+mod auth;
 mod db;
 mod keys;
 mod nanocrowd;
@@ -714,6 +715,7 @@ async fn tmdb_fetch(s: &trakt::State, path: &str, query: &BTreeMap<String, Strin
 
 #[tauri::command]
 async fn tmdb(s: tauri::State<'_, trakt::State>, path: String, query: Option<BTreeMap<String, String>>) -> Result<Value, String> {
+    s.require_user().await?;
     if !path.starts_with('/') {
         return Err("bad path".into());
     }
@@ -764,6 +766,7 @@ fn art_of(d: &Value) -> Value {
 /// where storing the whole record for each card cost a request a day per show and many times the disk space.
 #[tauri::command]
 async fn art(s: tauri::State<'_, trakt::State>, kind: String, id: u64) -> Result<Value, String> {
+    s.require_user().await?;
     if !["movie", "tv", "person"].contains(&kind.as_str()) {
         return Err("bad art kind".into());
     }
@@ -786,6 +789,7 @@ async fn art(s: tauri::State<'_, trakt::State>, kind: String, id: u64) -> Result
 /// Drops cached TMDB details, seasons, and artwork for a title or person so the next load pulls fresh metadata.
 #[tauri::command]
 fn tmdb_forget(s: tauri::State<'_, trakt::State>, kind: String, id: u64) -> Result<(), String> {
+    s.check_signed_in()?;
     if !["movie", "tv", "person"].contains(&kind.as_str()) {
         return Err("bad kind".into());
     }
@@ -1071,18 +1075,11 @@ pub fn run() {
             };
             std::fs::create_dir_all(&data_dir)?;
             secrets::init(&data_dir).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
-            app.manage(trakt::State::new(data_dir.join("library.json"), db::Db::open(data_dir.join("rasenplay.sqlite3"))));
+            app.manage(auth::AuthState::new(data_dir.clone()));
+            // No account signed in yet: keep an empty store until one is, so the old global data stays untouched.
+            app.manage(trakt::State::new(std::path::PathBuf::new(), db::Db::open(":memory:")));
             app.manage(nanocrowd::NanocrowdState::new());
             app.manage(ratings::MdbState::default());
-            // Ready before the first title page asks: from the database after the first launch, so usually no request.
-            // The rating index follows: from the database too, except about once a week, when it costs 25 requests.
-            let warm = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let (nc, s) = (warm.state::<nanocrowd::NanocrowdState>(), warm.state::<trakt::State>());
-                if let Err(e) = nc.token(&s).await.and(nc.rating_index(&s).await.map(|_| ())) {
-                    eprintln!("{e}");
-                }
-            });
 
             #[cfg(desktop)]
             let handle = app.handle().clone();
@@ -1116,6 +1113,19 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            auth::auth_state,
+            auth::auth_set_server,
+            auth::auth_login,
+            auth::auth_validate,
+            auth::auth_logout,
+            auth::auth_update_profile,
+            auth::auth_change_password,
+            auth::auth_servers,
+            auth::auth_save_servers,
+            auth::auth_admin_list_users,
+            auth::auth_admin_create_user,
+            auth::auth_admin_update_user,
+            auth::auth_admin_reset_password,
             tmdb,
             tmdb_forget,
             check_update,
