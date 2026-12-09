@@ -45,12 +45,12 @@ npm run deploy
 ```
 
 The first request to `/v1/health` or `/v1/auth/login` creates the admin from the seed secrets, with
-`must_change_password` set. Open RasenPlay, choose **Change server**, enter the Worker's address, and sign in with
-the seeded
-credentials. Then change the password when the app asks.
+`must_change_password` set. Point the app at the Worker by setting `DEFAULT_SERVER_URL` in
+`src-tauri/src/auth.rs` and rebuilding, or by having an admin change it in **Settings → RasenPlay account**.
+Then sign in with the seeded credentials and change the password when the app asks.
 
 `npm run dev` uses a local D1 database (`npm run db:migrate:local` first). Point the app at
-`http://localhost:8787`; the app only allows HTTP for localhost.
+`http://localhost:8787` for local development; the app only allows HTTP for localhost.
 
 ## Tests and types
 

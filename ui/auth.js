@@ -107,11 +107,9 @@ function showStartError(message) {
       ${authErr(message)}
       <div class="auth-actions">
         <button class="btn primary" type="button" id="auth-start-retry">Try again</button>
-        <button class="btn" type="button" id="auth-start-server">Use another server</button>
       </div>
     </div>`);
   authScreen.querySelector('#auth-start-retry').onclick = () => startAuth().catch(console.warn);
-  authScreen.querySelector('#auth-start-server').onclick = () => showServerSetup();
 }
 
 function showServerSetup(error = '') {
@@ -163,7 +161,6 @@ function showLogin(error = '') {
         <div id="auth-login-error" role="alert">${error ? authErr(error) : ''}</div>
         <button class="btn primary" type="submit">Sign in</button>
       </form>
-      <div class="auth-links"><button type="button" class="link-btn" id="auth-change-server">Change server</button></div>
     </div>`);
   const form = authScreen.querySelector('#auth-login-form');
   form.onsubmit = async ev => {
@@ -191,7 +188,6 @@ function showLogin(error = '') {
       form.querySelector('#auth-password').focus();
     }
   };
-  authScreen.querySelector('#auth-change-server').onclick = () => showServerSetup();
 }
 
 function showForcedPassword(error = '') {

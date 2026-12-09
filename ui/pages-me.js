@@ -280,7 +280,7 @@ Object.assign(pages, {
             <button id="edit-profile" class="btn">Edit profile</button>
             <button id="change-password" class="btn">Change password</button>
             <button id="signout-app" class="btn">${icon('logout')}Sign out</button></div></div>
-        ${field('Account server', `<span class="server-address">${esc(authServerUrl())}</span>`, '<button type="button" id="change-server" class="btn">Change</button>')}
+        ${field('Account server', `<span class="server-address">${esc(authServerUrl())}</span>`, authUser?.role === 'admin' ? '<button type="button" id="change-server" class="btn">Change</button>' : '')}
       </section>
       <section class="card" id="trakt-box">
         <div class="card-head"><h2>Trakt account</h2><p class="muted">Your watchlist, lists, recommendations and watch history.</p></div>
@@ -329,7 +329,7 @@ Object.assign(pages, {
       await invoke('auth_logout').catch(() => {});
       lockApp();
     });
-    $('change-server').onclick = () => modal({
+    $('change-server')?.addEventListener('click', () => modal({
       title: 'Change account server?',
       body: '<p class="muted">You will sign out first. Your Trakt connection and this account\'s saved data stay where they are.</p>',
       actions: [{ label: 'Cancel' }, { label: 'Sign out', primary: true, onClick: async () => {
@@ -337,7 +337,7 @@ Object.assign(pages, {
         lockApp();
         showServerSetup();
       } }],
-    });
+    }));
     busy($('connect'), () => connectTrakt($('trakt-box')).catch(e => { route(); throw e; }));
     busy($('signout'), async () => { await invoke('sign_out'); await refreshUser(); route(); });
     busy($('sync'), async () => { lib = await invoke('sync'); await refreshProgress(); toast('Synced'); });

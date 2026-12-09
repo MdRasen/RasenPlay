@@ -22,9 +22,9 @@ history, cache and personal preferences never leave each device.
   global `localStorage` keys are never read. `account.json` keeps the server address, a cached user snapshot
   and the cached video server presets; the token lives in the credential store.
 - **Starting server:** `DEFAULT_SERVER_URL` in `auth.rs` points a fresh install at the official deployment
-  (`https://rasenplay-accounts.dev-mrasen.workers.dev`) instead of asking for an address. A self-hoster
-  changes that constant or uses **Change server** on the sign-in screen, which stores the address in
-  `account.json` and overrides the default.
+  (`https://rasenplay-accounts.dev-mrasen.workers.dev`) instead of asking for an address. Only an admin can
+  change it, in **Settings → RasenPlay account → Account server**; the address is stored in `account.json`
+  and overrides the default. A self-hoster can also change the constant.
 
 ## Video servers
 

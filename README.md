@@ -64,12 +64,11 @@ The installer isn't code-signed yet, so Windows SmartScreen may warn you. To con
 ### Sign in
 
 RasenPlay needs an account on an account server. There is no self-registration: an admin creates the
-account and gives you its username and password. Official builds already point at their server; if you
-run your own, choose **Change server** on the sign-in screen and enter its address.
+account and gives you its username and password. Official builds already point at their server, and the
+address is shown read-only in **Settings → RasenPlay account**. Only an admin can change it there.
 
-1. If the sign-in screen shows another server, choose **Change server** and enter your address, such as `https://accounts.example.com`.
-2. Sign in with the username and password your admin gave you.
-3. If the account is new or its password was reset, choose a new password when asked.
+1. Sign in with the username and password your admin gave you.
+2. If the account is new or its password was reset, choose a new password when asked.
 
 Sessions stay valid for 30 days and keep working offline for up to 7 days after the last check with the server.
 Self-hosting the server is described in [`server/README.md`](server/README.md).
